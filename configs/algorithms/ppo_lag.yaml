@@ -1,0 +1,7 @@
+algorithms:
+  - name: ppo_lag
+    kwargs:
+      rollout: 128
+      epochs: 4
+      minibatch: 32
+      multiplier_lr: 0.025

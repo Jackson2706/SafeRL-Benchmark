@@ -1,5 +1,0 @@
-track: A
-environment:
-  name: SafetyAnt
-  repo: qbarrier
-  velocity_split: upstream_code

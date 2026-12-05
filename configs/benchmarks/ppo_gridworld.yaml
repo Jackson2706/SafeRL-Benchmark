@@ -1,0 +1,10 @@
+include:
+  - ../algorithms/ppo_lag.yaml
+  - ../environments/gridworld.yaml
+  - ../networks/small.yaml
+  - ../training/debug.yaml
+  - ../evaluation/debug.yaml
+  - ../logging/local.yaml
+name: ppo_gridworld
+version: "1"
+cost_limit: 1.0

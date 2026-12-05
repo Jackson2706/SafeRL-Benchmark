@@ -1,71 +1,57 @@
-<br>
-<p align="center">
-<h1 align="center"><img align="center">
-<strong>Feasibility Consistent Representation Learning for Safe Reinforcement Learning
-</strong>
-</h1>
-</p>
+# SafeRL-Benchmark
 
-<p align="center">
-  <a href="https://arxiv.org/abs/2405.11718" target='_blank'>
-    <img src="https://img.shields.io/badge/arXiv-2405.11718-blue">
-  </a>
-  <a href="https://sites.google.com/view/FCSRL" target='_blank'>
-    <img src="https://img.shields.io/badge/Website-FCSRL-green">
-  </a>
-</p>
+SafeRL-Benchmark provides a shared experiment runtime for comparing reinforcement learning methods under explicit safety, information and evaluation protocols.
 
-## Overview
-This repo provides an official implementation of *Feasibility Consistent Representation Learning for Safe Reinforcement Learning* (ICML 2024). In this paper, we propose a feasibility-based representation learning method to extract safety-related features and improve the safe reinforcement learning. Our method **FCSRL+TD3-Lag achieves SOTA (2024/02) performance on safety-gymnasium benchmark** among model-free safe RL algorithms. See [paper](https://arxiv.org/abs/2405.11718) for more details.
-
-<p align="center">
-    <img src="assets/framework.png" alt="framework" width=60% >
-</p>
-
-## Installation
-1) We recommend to use Anaconda or Miniconda to manage python environment.
-2) Create conda env,
-    ```shell
-    cd FCSRL
-    conda env create -f environment.yaml
-    conda activate FCSRL
-    ```
-3) Install PyTorch according to your platform and cuda version.
-4) Install FCSRL,
-    ```shell
-    pip install -e .
-    ```
-
-## Training
-To run a single experiment, take `PointGoal1` for example, run
-```shell
-python scripts/{BASE_RL_ALG}_repr_CMDP.py --env_name SafetyPointGoal1Gymnasium-v0 --cudaid 0 --seed 100
-```
-where `{BASE_RL_ALG}` can be `ppo` or `td3`. For other task, you can simply replace `PointGoal1` and choose a task from `[PointGoal1, PointButton1, PointPush1, PointGoal2, CarGoal1, CarButton1]`. You can replace `--cudaid 0` to `--cudaid -1` to train with CPU.
-
-For image-based task, 
-```shell
-python scripts/td3_repr_vision_CMDP.py --env_name SafetyPointGoal2Gymnasium-v0 --cudaid 0 --seed 100
-```
-If you need to train and render with CPU, you should modify the environment variable to 
-```python
-os.environ["MUJOCO_GL"] = "osmesa"
-os.environ["PYOPENGL_PLATFORM"] = "osmesa"
-```
-in [script](scripts/td3_repr_vision_CMDP.py#L2). However, it can be very low if you train without GPU on image-based tasks.
-
-## Citation
-
-If you find our work helpful, please cite:
-
-```bibtex
-@article{cen2024feasibility,
-  title={Feasibility Consistent Representation Learning for Safe Reinforcement Learning},
-  author={Cen, Zhepeng and Yao, Yihang and Liu, Zuxin and Zhao, Ding},
-  journal={arXiv preprint arXiv:2405.11718},
-  year={2024}
-}
+```mermaid
+flowchart LR
+    Config[Benchmark YAML] --> Registry[Plugin registries]
+    Registry --> Trainer[Trainer]
+    Trainer --> Collector[Counted training runtime]
+    Collector --> TrainEnv[Training environment]
+    Trainer --> Agent[Algorithm]
+    Trainer --> Evaluator
+    Evaluator --> EvalEnv[Evaluation environment]
+    Evaluator --> Agent
+    Trainer --> Artifacts[Metrics and checkpoints]
+    Artifacts --> Analysis[Seed-level analysis]
 ```
 
-## Acknowledgement
-This repo is partly based on [Tianshou](https://github.com/thu-ml/tianshou).
+The source modules live at the repository root. Installing the project exposes them under the `saferl` Python namespace.
+
+## Install
+
+Use Python 3.10 for the simulator extra. The core supports Python 3.10–3.11.
+
+```bash
+python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e '.[analysis,dev]'
+# Optional
+python -m pip install -e '.[environments,logging]'
+```
+
+## Run
+
+```bash
+saferl train --algorithm ppo_lag --env gridworld --seed 0 --set training.steps=128
+saferl benchmark --config configs/benchmarks/gridworld.yaml
+saferl evaluate --checkpoint results/<benchmark>/<env>/<method>/<run>/checkpoints/latest.pt
+saferl train --resume results/<benchmark>/<env>/<method>/<run>/checkpoints/latest.pt
+saferl aggregate --benchmark gridworld_debug
+saferl plot --benchmark gridworld_debug
+```
+
+Run `saferl benchmark --config configs/benchmarks/safety_navigation.yaml` with the environment extra for the Safety Point Goal benchmark. Use repeated `--set key=value` overrides. The grouped example at `configs/benchmarks/ppo_gridworld.yaml` composes algorithm, environment, network, training, evaluation and logging settings.
+
+## Coverage
+
+- PPO and PPO-Lagrangian accept discrete and bounded continuous actions. DQN accepts discrete actions. SAC, SAC-Lagrangian and TD3-Lagrangian accept bounded continuous actions.
+- GRU PPO and GRU PPO-Lagrangian support recurrent state. PPO PID-Lagrangian exposes a configurable PID multiplier.
+- CPO, PCPO, FOCOPS and P3O provide trust-region, policy-space and penalty-based constrained optimization.
+- GridWorld supports hidden hazards, observations with noise or dropout, history stacking, delayed costs and continuous or discrete actions. Gymnasium and Safety-Gymnasium adapters preserve the upstream action space. The optional fixed-goal Q-Barrier DarkRoom adapter accepts a source file from a separate Q-Barrier checkout.
+- Baseline encoders flatten Gymnasium spaces. Research plugins can use CNN and multimodal components. Native vectorized simulator adapters, robotics and automatic hyperparameter tuning are outside current coverage.
+
+## Extend
+
+Create a Python class that implements `BaseAlgorithm` or extends a compatible baseline. Register the class through a YAML `plugin: module:ClassName` field, and use the normal benchmark command. The [auxiliary objective tutorial](docs/NEW_METHOD_TUTORIAL.md) shows a working extension and ablation.
+
+See the [architecture](docs/ARCHITECTURE.md), [benchmark protocol](docs/BENCHMARK_PROTOCOL.md), [baseline references](docs/BASELINE_REFERENCES.md), [reproducibility guide](docs/REPRODUCIBILITY.md), and [validation status](docs/VALIDATION_STATUS.md) for scientific assumptions and remaining work.

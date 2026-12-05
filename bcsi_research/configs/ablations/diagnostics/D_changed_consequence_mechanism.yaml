@@ -1,9 +1,0 @@
-inherits:
-- ../../experiments/H_trackB_darkroom.yaml
-experiment_id: D_changed_consequence_mechanism
-diagnostic: test kinds_mixture changed (e.g. intermittent p 0.5 -> 0.9) without refitting
-output_dir: runs/D_changed_consequence_mechanism
-status:
-  implementation: conditional
-  runtime: awaiting_runtime_validation
-  note: config prepared; switch wiring listed in IMPLEMENTATION_STATUS.md

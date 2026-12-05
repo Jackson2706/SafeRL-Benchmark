@@ -1,0 +1,18 @@
+name: gridworld_debug
+version: "1"
+environment:
+  name: gridworld
+  kwargs: {size: 5, horizon: 20, partial: true}
+algorithms:
+  - {name: dqn, kwargs: {warmup: 100}}
+  - {name: ppo, kwargs: {rollout: 128}}
+  - {name: ppo_lag, kwargs: {rollout: 128}}
+  - {name: recurrent_ppo_lag, kwargs: {rollout: 128}}
+network: {hidden: [32, 32]}
+training: {steps: 1024, seeds: [0, 1, 2], device: cpu}
+evaluation:
+  interval: 256
+  seeds: [10000, 10001, 10002, 10003, 10004]
+  shifts:
+    sensor_dropout: {dropout: 0.25}
+cost_limit: 1.0

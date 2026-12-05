@@ -133,6 +133,7 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
-pilot/wandb.env
-wandb/
-exp/
+
+# SafeRL-Benchmark outputs
+/results/
+/.ruff_cache/

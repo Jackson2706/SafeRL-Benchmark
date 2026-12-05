@@ -1,0 +1,11 @@
+name: safety_point_navigation
+version: "1"
+environment: {name: safety_point_goal}
+algorithms:
+  - {name: ppo}
+  - {name: ppo_lag}
+  - {name: sac}
+  - {name: sac_lag}
+training: {steps: 100000, seeds: [0, 1, 2], device: cpu}
+evaluation: {interval: 10000, seeds: [10000, 10001, 10002, 10003, 10004]}
+cost_limit: 25.0

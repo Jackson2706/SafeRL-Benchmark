@@ -1,0 +1,20 @@
+name: hazard_auxiliary_ablation
+version: "1"
+comparison: controlled
+environment:
+  name: gridworld
+  kwargs: {partial: true}
+training_evidence: [hazard_distance]
+network: {hidden: [32, 32]}
+algorithms:
+  - &aux
+    name: hazard_aux
+    plugin: saferl.algorithms.proposed.hazard_auxiliary:HazardAuxiliaryPPO
+    label: auxiliary
+    kwargs: {rollout: 128, auxiliary_weight: 0.1}
+  - <<: *aux
+    label: zero_auxiliary_weight
+    kwargs: {rollout: 128, auxiliary_weight: 0.0}
+training: {steps: 1024, seeds: [0, 1, 2]}
+evaluation: {interval: 256}
+cost_limit: 1.0
