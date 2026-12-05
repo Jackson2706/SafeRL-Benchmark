@@ -1,1 +1,1 @@
-training: {steps: 1024, seeds: [0, 1, 2], device: cpu}
+training: {steps: 1024, seeds: [0, 1, 2], device: auto}

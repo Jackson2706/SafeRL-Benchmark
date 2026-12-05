@@ -6,6 +6,6 @@ algorithms:
   - {name: ppo_lag}
   - {name: sac}
   - {name: sac_lag}
-training: {steps: 100000, seeds: [0, 1, 2], device: cpu}
+training: {steps: 100000, seeds: [0, 1, 2], device: auto}
 evaluation: {interval: 10000, seeds: [10000, 10001, 10002, 10003, 10004]}
 cost_limit: 25.0

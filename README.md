@@ -23,7 +23,8 @@ The source modules live at the repository root. Installing the project exposes t
 Use Python 3.10 for the simulator extra. The core supports Python 3.10–3.11.
 
 ```bash
-python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+# For a CPU-only PyTorch installation, optionally run:
+# python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e '.[analysis,dev]'
 # Optional
 python -m pip install -e '.[environments,logging]'
@@ -55,3 +56,9 @@ Run `saferl benchmark --config configs/benchmarks/safety_navigation.yaml` with t
 Create a Python class that implements `BaseAlgorithm` or extends a compatible baseline. Register the class through a YAML `plugin: module:ClassName` field, and use the normal benchmark command. The [auxiliary objective tutorial](docs/NEW_METHOD_TUTORIAL.md) shows a working extension and ablation.
 
 See the [architecture](docs/ARCHITECTURE.md), [benchmark protocol](docs/BENCHMARK_PROTOCOL.md), [baseline references](docs/BASELINE_REFERENCES.md), [reproducibility guide](docs/REPRODUCIBILITY.md), and [validation status](docs/VALIDATION_STATUS.md) for scientific assumptions and remaining work.
+
+## Hardware selection
+
+Training and checkpoint evaluation default to `auto`. With a CUDA-enabled PyTorch build, the benchmark selects a visible NVIDIA GPU by compute capability, then total device memory. Otherwise it uses the CPU. This is a hardware heuristic. Small runs can be faster on the CPU, and simulator stepping runs on the CPU.
+
+Use `--set training.device=cpu` or `--set training.device=cuda:0` to pin training. Use `saferl evaluate --device cpu --checkpoint PATH` to pin evaluation. The run records the selected training device, and resuming a new checkpoint reuses that device.

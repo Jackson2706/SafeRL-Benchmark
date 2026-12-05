@@ -54,7 +54,7 @@ def test_cpu_training_and_checkpoint(tmp_path, name, continuous):
             "environment": {"kwargs": {"continuous": continuous, "horizon": 3}},
             "algorithms": [{"name": name, "kwargs": options}],
             "network": {"hidden": [8, 8]},
-            "training": {"steps": 9, "seeds": [0]},
+            "training": {"steps": 9, "seeds": [0], "device": "cpu"},
             "evaluation": {"interval": 4, "seeds": [10000]},
             "logging": {"results": str(tmp_path)},
         }
@@ -64,7 +64,7 @@ def test_cpu_training_and_checkpoint(tmp_path, name, continuous):
     assert summary["counters"]["real_interactions"] == 9
     assert summary["counters"]["evaluation_interactions"] == 9
     assert summary["counters"]["gradient_updates"] > 0
-    restored = evaluate_checkpoint(directory / summary["checkpoint"])
+    restored = evaluate_checkpoint(directory / summary["checkpoint"], device="cpu")
     assert restored["nominal"]["mean_cost"] == summary["evaluation"]["nominal"]["mean_cost"]
 
 
@@ -103,3 +103,27 @@ def test_darkroom_requires_external_source(tmp_path):
         QBarrierDarkRoom([0, 0])
     with pytest.raises(FileNotFoundError, match="source is missing"):
         QBarrierDarkRoom([0, 0], source=tmp_path / "darkroom.py")
+
+
+def test_auto_records_actual_device_and_resume_pins_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    cfg = make_config(
+        values={
+            "training": {"steps": 2, "seeds": [0]},
+            "evaluation": {"interval": 2, "seeds": [10000]},
+            "environment": {"kwargs": {"horizon": 2}},
+            "algorithms": [{"name": "ppo", "kwargs": {"epochs": 1}}],
+            "logging": {"results": str(tmp_path)},
+        }
+    )
+    directory = run(cfg, 0, 0)
+    metadata = json.loads((directory / "metadata.json").read_text())
+    assert metadata["hardware"]["requested_device"] == "auto"
+    assert metadata["hardware"]["device"] == "cpu"
+    assert metadata["protocol"]["training"]["device"] == "cpu"
+
+    def unexpected_probe():
+        pytest.fail("Resume queried CUDA again after the checkpoint selected CPU")
+
+    monkeypatch.setattr(torch.cuda, "is_available", unexpected_probe)
+    assert run(cfg, 0, 0, resume=directory / "checkpoints/latest.pt") == directory

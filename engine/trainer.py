@@ -18,6 +18,7 @@ from omegaconf import OmegaConf
 
 from saferl.config import environment_factory, make_config, registries
 from saferl.engine import checkpoint
+from saferl.engine.devices import resolve_device
 from saferl.engine.evaluator import evaluate
 from saferl.engine.logger import append_rows, trim_rows, write_json
 from saferl.engine.runtime import Runtime
@@ -69,16 +70,14 @@ def open_env(stack, factory, shift=None):
     return env
 
 
-def build_algorithm(cfg, algorithm_cfg, spec, algorithms, device=None):
+def build_algorithm(cfg, algorithm_cfg, spec, algorithms, device):
     implementation = algorithms.resolve(algorithm_cfg.name)
     implementation.capabilities.validate(spec, tuple(cfg.training_evidence), cfg.training.lanes)
     algorithm = implementation()
     settings = OmegaConf.to_container(cfg.network, resolve=True) | OmegaConf.to_container(
         algorithm_cfg.kwargs, resolve=True
     )
-    algorithm.setup(
-        spec, settings | {"device": device or cfg.training.device, "cost_limit": cfg.cost_limit}
-    )
+    algorithm.setup(spec, settings | {"device": device, "cost_limit": cfg.cost_limit})
     return algorithm
 
 
@@ -107,17 +106,17 @@ def scenario_envs(stack, cfg, factory):
     return environments
 
 
-def evaluation_kwargs(cfg, device=None):
+def evaluation_kwargs(cfg, device):
     return {
         "seeds": list(cfg.evaluation.seeds),
         "cost_limit": cfg.cost_limit,
         "deterministic": cfg.evaluation.deterministic,
         "tail": cfg.evaluation.tail_fraction,
-        "device": device or cfg.training.device,
+        "device": device,
     }
 
 
-def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved):
+def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved, device):
     protocol = {
         key: resolved[key]
         for key in (
@@ -133,7 +132,7 @@ def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved):
             "external_datasets",
         )
     }
-    protocol["training"] = resolved["training"]
+    protocol["training"] = resolved["training"] | {"device": device}
     if cfg.comparison == "controlled":
         protocol["network"] = resolved["network"]
     protocol["task"] = {
@@ -187,11 +186,10 @@ def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved):
         "hardware": {
             "platform": platform.platform(),
             "processor": platform.processor(),
-            "device": cfg.training.device,
+            "device": device,
+            "requested_device": cfg.training.device,
             "torch_threads": torch.get_num_threads(),
-            "gpu": torch.cuda.get_device_name(cfg.training.device)
-            if torch.device(cfg.training.device).type == "cuda"
-            else None,
+            "gpu": torch.cuda.get_device_name(device) if device.startswith("cuda:") else None,
         },
         "dependencies": {
             d.metadata["Name"]: d.version for d in distributions() if d.metadata["Name"]
@@ -267,13 +265,18 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
         OmegaConf.save(cfg, run_dir / "config.yaml", resolve=True)
     write_json(metadata_path, metadata)
     try:
-        checkpoint.seed_all(seed, torch.device(cfg.training.device).type == "cuda")
+        requested_device = (
+            previous.get("device", cfg.training.device) if previous else cfg.training.device
+        )
+        device = resolve_device(requested_device)
+        use_cuda = device.startswith("cuda:")
+        checkpoint.seed_all(seed, use_cuda)
         algorithms, environments = registries(cfg)
         factory = environment_factory(cfg, environments)
         with ExitStack() as stack:
             train_envs = [open_env(stack, factory) for _ in range(cfg.training.lanes)]
             spec = train_envs[0].get_spec()
-            algorithm = build_algorithm(cfg, algo, spec, algorithms)
+            algorithm = build_algorithm(cfg, algo, spec, algorithms, device)
             with checkpoint.isolated_rng(cfg.evaluation.seeds[0]):
                 eval_envs = scenario_envs(stack, cfg, factory)
             runtime = Runtime(train_envs, seed, cfg.training_evidence, cfg.evaluation.seeds)
@@ -314,7 +317,9 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                 for filename in ("train_metrics.csv", "eval_metrics.csv", "episode_metrics.csv"):
                     trim_rows(run_dir / filename, runtime.step_count)
             else:
-                metadata = _metadata(cfg, algo, spec, algorithm, seed, run_dir.name, resolved)
+                metadata = _metadata(
+                    cfg, algo, spec, algorithm, seed, run_dir.name, resolved, device
+                )
             write_json(metadata_path, metadata)
             while runtime.step_count < cfg.training.steps:
                 interval = cfg.evaluation.interval
@@ -322,8 +327,8 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                 runtime.target = target
                 start = perf_counter()
                 algorithm.train_until(runtime, target)
-                if torch.device(cfg.training.device).type == "cuda":
-                    torch.cuda.synchronize(cfg.training.device)
+                if use_cuda:
+                    torch.cuda.synchronize(device)
                 training_time += perf_counter() - start
                 if runtime.step_count != target:
                     raise RuntimeError(
@@ -331,7 +336,7 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                     )
                 evaluation_rows, episode_rows = [], []
                 for name, env in eval_envs.items():
-                    metrics, episodes = evaluate(algorithm, env, **evaluation_kwargs(cfg))
+                    metrics, episodes = evaluate(algorithm, env, **evaluation_kwargs(cfg, device))
                     runtime.counters.evaluation_interactions += sum(
                         row["length"] for row in episodes
                     )
@@ -354,6 +359,7 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                 append_rows(run_dir / "episode_metrics.csv", episode_rows)
                 state = {
                     "config": resolved,
+                    "device": device,
                     "algorithm_index": algorithm_index,
                     "seed": seed,
                     "algorithm": algorithm.state_dict(),
@@ -390,7 +396,8 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
     return run_dir
 
 
-def evaluate_checkpoint(path, device="cpu"):
+def evaluate_checkpoint(path, device="auto"):
+    device = resolve_device(device)
     state = checkpoint.load(path)
     cfg = make_config(values=state["config"])
     algorithms, environments = registries(cfg)

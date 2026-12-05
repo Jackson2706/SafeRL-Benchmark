@@ -9,7 +9,7 @@ algorithms:
   - {name: ppo_lag, kwargs: {rollout: 128}}
   - {name: recurrent_ppo_lag, kwargs: {rollout: 128}}
 network: {hidden: [32, 32]}
-training: {steps: 1024, seeds: [0, 1, 2], device: cpu}
+training: {steps: 1024, seeds: [0, 1, 2], device: auto}
 evaluation:
   interval: 256
   seeds: [10000, 10001, 10002, 10003, 10004]

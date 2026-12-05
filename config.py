@@ -30,7 +30,7 @@ class TrainingConfig:
     steps: int = 10000
     lanes: int = 1
     seeds: list[int] = field(default_factory=lambda: [0, 1, 2])
-    device: str = "cpu"
+    device: str = "auto"
 
 
 @dataclass

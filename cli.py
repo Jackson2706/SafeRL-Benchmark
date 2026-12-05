@@ -24,7 +24,7 @@ def parser():
     benchmark.add_argument("--set", action="append", default=[], dest="overrides")
     evaluate = sub.add_parser("evaluate")
     evaluate.add_argument("--checkpoint", required=True)
-    evaluate.add_argument("--device", default="cpu")
+    evaluate.add_argument("--device", default="auto", help="auto, cpu, cuda, or cuda:N")
     for command in ("aggregate", "plot"):
         analysis = sub.add_parser(command)
         analysis.add_argument("--benchmark", required=True)
