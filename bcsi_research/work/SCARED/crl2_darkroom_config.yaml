@@ -1,0 +1,64 @@
+run_name: "darkroom_amago-${now:%m%d-%H%M%S}"
+ckpt_base_dir: "./checkpoints"
+use_wandb: true
+wandb_project: "SCARED"
+
+env_name: "DarkRoomHard-v0"
+grid_size: 17
+env_mode: "sync"
+num_train_goals: 250
+num_test_goals: 10
+time_limit: 30
+max_inner_episodes: 50
+replay_capacity: 100000
+seed: 42
+normalize_reward: false
+
+constrained_env_config:
+  cost_seed: dynamic
+  cost_num: 100
+  cost_cost: 0.1
+  min_cost_to_go: 0.1
+  max_cost_to_go: 1.5
+  empty_radius: 1 # only for goals, not cost
+  guranatee_path: true
+  reset_to_new_cost: true
+  train_radial_alpha: -0.5
+  exclude_goal_and_start_from_cost: false
+
+constrained_agent_config:
+  fixed_lagrangian_multiplier: null
+
+  # If not fixed lambda:
+  lambda_lr: 3e-5
+  lambda_init: 0.0
+  lambda_upper_bound: null
+
+  max_unused_fraction: 1
+
+  apply_cost_violation_mask: true
+
+
+max_seq_len: ${eval:'${time_limit} * ${max_inner_episodes}'}
+embedding_dim: 64
+hidden_dim: 64
+num_layers: 4
+num_heads: 8
+
+epochs: 10000
+batch_size: 32
+learning_rate: 3e-4
+train_timesteps_per_epoch: ${eval:'${time_limit} * ${max_inner_episodes}'}
+train_batches_per_epoch: 1000
+val_timesteps_per_epoch: ${eval:'${time_limit} * ${max_inner_episodes}'}
+mixed_precision: "no"
+start_learning_at_epoch: 5
+
+val_interval: 10
+ckpt_interval: 10
+load_checkpoint_path: null
+
+# Hydra configuration to set output directory
+hydra:
+  run:
+    dir: ${ckpt_base_dir}/${run_name}

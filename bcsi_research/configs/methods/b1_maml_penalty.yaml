@@ -1,0 +1,21 @@
+method:
+  name: B1_MAML_penalty
+  variant: original
+  meta_args:
+  - --min-batch-size
+  - '1500'
+  - --max-batch-size
+  - '1500'
+  - --max-iter-num        # training-loop iterations (C4: --meta-iter-num controls META-TEST iterations)
+  - '15000'
+  - --learning-rate
+  - 1e-3
+  - --gamma
+  - '0.99'
+  - --tau
+  - '0.95'
+  - --max-kl
+  - 1e-3
+  note: SCARED Table 3 values passed explicitly (runner reads method.meta_args); --max-iter-num mapping is an
+    interpretation to confirm at runtime; hidden sizes (64,512,64) need runtime
+    check against the Ni et al. policy class

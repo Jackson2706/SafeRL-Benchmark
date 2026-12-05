@@ -1,0 +1,3 @@
+method:
+  name: C_context_free_replay
+  variant: full

@@ -1,0 +1,84 @@
+inherits:
+- ../base.yaml
+- ../environments/synthetic.yaml
+- ../methods/bcsi.yaml
+experiment_id: I_weak_alignment
+research_question: 'RQ1: physical vs numerical-risk vs decision identification under
+  sparse/noisy bridges'
+experiment:
+  kind: synthetic_I
+  params:
+    M: 4
+    reps: 200
+    delta: 0.05
+    eps: 0.05
+    max_bridges: 2000
+    coverages:
+    - 0.0
+    - 0.05
+    - 0.1
+    - 0.25
+    - 0.5
+    - 1.0
+    regimes:
+      distinct:
+        noise:
+          w_in: 0.05
+          w_out: 0.05
+        r:
+        - - 0.9
+          - 0.6
+          - 0.1
+          - 0.02
+        tau: 0.3
+        b_anchored:
+        - 0.4
+        - 0.3
+        - 0.2
+        - 0.1
+      confusable_pairs:
+        noise:
+          w_in: 0.8
+          w_out: 0.05
+        r:
+        - - 0.9
+          - 0.9
+          - 0.05
+          - 0.05
+        tau: 0.3
+        b_anchored:
+        - 0.4
+        - 0.3
+        - 0.2
+        - 0.1
+      confusable_unsafe:
+        noise:
+          w_in: 0.8
+          w_out: 0.05
+        r:
+        - - 0.9
+          - 0.1
+          - 0.05
+          - 0.05
+        tau: 0.3
+        b_anchored:
+        - 0.5
+        - 0.0
+        - 0.3
+        - 0.2
+dependencies:
+- bcsi.alignment
+- bcsi.oracles.o2_partial_id
+output_dir: runs/I_weak_alignment
+status:
+  implementation: implemented
+  runtime: awaiting_runtime_validation
+logging:
+  wandb:
+    enabled: false
+    project: SafetyRL
+    group: I
+    tags:
+    - I
+    - safety-identification
+track: C

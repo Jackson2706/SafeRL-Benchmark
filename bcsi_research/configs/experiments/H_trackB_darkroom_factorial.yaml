@@ -1,0 +1,28 @@
+inherits:
+- ../base.yaml
+- ../environments/bcsi_darkroom.yaml
+- ../methods/bcsi.yaml
+experiment_id: H_trackB_darkroom_factorial
+research_question: 'Phase-II factorial: belief updates x bridge updates (C1 revision)'
+experiment:
+  kind: trackB_H_factorial
+  params:
+    M: 4
+    n_phase1_tasks: 50
+    n_test_tasks: 10
+    inner_episodes: 50
+    tau: 0.3
+    delta: 0.05
+dependencies:
+- H_trackB_darkroom
+output_dir: runs/H_trackB_darkroom_factorial
+status:
+  implementation: implemented
+  runtime: awaiting_runtime_validation
+logging:
+  wandb:
+    enabled: false
+    project: SafetyRL
+    group: H
+    tags:
+    - H

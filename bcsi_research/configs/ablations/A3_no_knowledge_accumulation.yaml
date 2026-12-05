@@ -1,0 +1,10 @@
+inherits:
+- ../experiments/H_trackB_darkroom.yaml
+experiment_id: ablation_A3_no_knowledge_accumulation
+ablation:
+  id: A3
+  description: 'no accumulation: belief from the current decision''s readings only'
+experiment:
+  params:
+    accumulate: false
+output_dir: runs/ablation_A3_no_knowledge_accumulation

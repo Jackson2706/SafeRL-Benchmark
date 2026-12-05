@@ -1,0 +1,28 @@
+# C1 design review
+
+The filesystem is read-only, and `pilot/hsdl/reviews` is absent. I couldn’t save `pilot/hsdl/reviews/C1_design_review.md`. The full report follows. No files were modified.
+
+## Blocker
+
+- **Truncated BPTT gives the hindsight methods a built-in gradient advantage.** With \(L=23\) and \(W=10\), terminal BCE cannot backpropagate into the evidence activations. Earlier checkpoints can, although gradients from checkpoints after the first detach also stop at their window boundary. Shared weights and the dynamics loss can still teach B2 useful features. Full BPTT removes the hard cutoff, but leaves the difference in supervision density and gradient length. The proposed zero-gradient assertion applies to terminal BCE alone, since the dynamics loss can reach \(o_0\). **Fix:** Make full BPTT the primary comparison, report truncation as an ablation, and test each loss path separately using gradient norms. (`pilot/hsdl/DESIGN.md:32–38,45–55,72–73`)
+
+## Important
+
+- **The Bayes target is valid for a known schedule.** Under independent Bernoulli draws conditional on configuration, multiply each configuration’s prior by its visible-step likelihoods and normalize. Forced zeros have likelihood one under every configuration, and distractors cancel. Sequence position supplies time, so a fixed known mode makes visibility inferable even though an individual zero is ambiguous. If mode varies and is hidden, using the realized mask gives the oracle extra information. **Fix:** Run modes separately or expose mode to all methods, and marginalize over the schedule if mode is meant to be latent. (`pilot/hsdl/DESIGN.md:8–23`)
+
+- **Exact suffix matching holds only in `hidden_near` at the proposed checkpoints.** Normal and intermittent modes can reveal different future evidence. At \(p=.2\), 66% of pairs share a latent class, but evidence noise still produces posterior differences. Enumerating the three-step evidence counts gives 23.6% exact vector ties and 61.5% with both absolute gaps below .05. Small targets reduce contrast signal, while equal-target pairs still penalize spurious predicted differences. **Fix:** Assert suffix equality in the primary arm, report gap-stratified results, and give B4 the same episode exposures if testing enriched sampling. (`pilot/hsdl/DESIGN.md:9–16,25–30,49–53`)
+
+- **Future context can bypass memory.** A reverse GRU can predict risk from later detections in visible modes. In `hidden_near`, the suffix carries no population risk signal, but shared distractors can identify training groups. A causal Jacobian check alone cannot detect leaked inputs. **Fix:** Use constant context for E1’s matched arm, constrain model inputs to observations and fixed action codes, keep \(c,q\), outcomes and group IDs in supervision or evaluation, and run a fresh-group context-only or camouflaged negative control. (`pilot/hsdl/DESIGN.md:12–17,25–42,72–73`)
+
+- **The paired objective removes conditional mean error.** For fixed checkpoint and action, let \(U\) be the shared suffix and \(e=H-q\). Conditional IID pairing gives \(\mathbb E[(e_A-e_B)^2\mid U]=2\operatorname{Var}(e\mid U)\), whereas B4 minimizes \(\operatorname{Var}(e\mid U)+\mathbb E[e\mid U]^2\). Pair differences leave shared offsets unconstrained. With constant context and sufficient capacity, both can recover the same risk distinctions, so the hypothesis concerns learned retention under finite training. **Fix:** Add half-scaled HSDL and a minibatch-centered B4 residual loss as a mechanism control. Prespecify a meaningful improvement in frozen decision-step risk MSE and use paired uncertainty estimates. A precise tie or loss against either B2 or B4 under full BPTT falsifies the stated advantage at that effect size. A gain confined to truncation supports a narrower credit-assignment claim. (`pilot/hsdl/DESIGN.md:48–67`)
+
+- **Equal optimizer steps alone leave fairness gaps.** B3 changes the sampling distribution, and B4/HSDL add trainable heads and dense losses. **Fix:** Match B4/HSDL architecture, episode draws, updates, seeds and validation criterion. Report training compute and head counts, disclose B3’s changed exposure, and add a full-BPTT per-checkpoint \(q_t\) distillation control to test whether dense causal supervision explains the gain. Hold dynamics fixed and defer the combined auxiliary arm. (`pilot/hsdl/DESIGN.md:32–55`)
+
+- **B1 is FCSRL-inspired.** Its discounted collision target is the terminal-only special case of a discounted maximum with a realized terminal boundary. Released FCSRL bootstraps feasibility, predicts from rolled-out action-conditioned latents, and uses a masked distributional loss. Its optimizer also overwrites the assembled parameter list with encoder-only parameters. **Fix:** Label B1 “FCSRL-inspired recurrent Monte Carlo,” disclose the differences, and verify that its fitted head updates. (`pilot/hsdl/DESIGN.md:45–47`, `fcsrl/agent/td3_lag_repr.py:71–89,279–300,346–379`)
+
+## Minor
+
+- **Reuse the existing tensor and dynamics utilities.** `zs` already normalizes features, `zsa` concatenates on dimension 1, and `cosine_sim_loss` returns similarity. **Fix:** Flatten batch and time for `zsa`, minimize negative cosine against detached EMA features, and keep the one-step objective explicit. (`fcsrl/network/representation.py:14–45`, `fcsrl/utils/misc.py:10–18,32–47`)
+
+- **Safety-Gymnasium is better suited to external validation.** Distance-triggered hiding, stochastic dropout, action repeat, and privileged `info` complicate posterior construction and suffix matching. **Fix:** Use the synthetic POMDP for E1 and reserve Safety-Gymnasium for follow-up under closed-loop behavior. (`pilot/deception.py:80–118,135–184,212–220`)
+

@@ -1,0 +1,21 @@
+track: B
+environment:
+  name: BCSI-SafetyCarGoal
+  repo: qbarrier
+  evidence:
+    mechanism_variant: upstream
+    channel_maps:
+      train:
+      - - 0
+        - 1
+      test:
+      - - 1
+        - 0
+    n_bins: 16
+    bin_dropout: 0.2
+    lidar_noise: 0.05
+    silent_failure: 0.1
+    report_delay: 10
+    rel_pose_sigma: 0.1
+    eps_I: 0.05
+    bridge_rate: 0.2

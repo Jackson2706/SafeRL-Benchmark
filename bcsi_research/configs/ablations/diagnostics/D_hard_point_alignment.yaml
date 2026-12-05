@@ -1,0 +1,9 @@
+inherits:
+- ../../experiments/I_weak_alignment.yaml
+experiment_id: D_hard_point_alignment
+diagnostic: alignment_mode ml_point
+output_dir: runs/D_hard_point_alignment
+status:
+  implementation: conditional
+  runtime: awaiting_runtime_validation
+  note: config prepared; switch wiring listed in IMPLEMENTATION_STATUS.md

@@ -1,0 +1,105 @@
+--stage H2 --iface controlled --ctx stats --agg sct --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg xattn --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg deepsets --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg qpool --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg concat --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg feat --seed 0 --h5
+--stage H2 --iface controlled --ctx none --agg none --seed 0
+--stage H2 --iface controlled --ctx none --agg none_big --seed 0
+--stage H2 --iface controlled --ctx stats --agg plugin --seed 0 --h5
+--stage H2 --iface controlled --ctx stats64 --agg sct --seed 0 --h5
+--stage H2 --iface controlled --ctx frag --agg sct --seed 0 --h5
+--stage H2 --iface controlled --ctx frag --agg xattn --seed 0 --h5
+--stage H2 --iface controlled --ctx frag --agg deepsets --seed 0 --h5
+--stage H2 --iface controlled --ctx stats --agg sct --obj oracle --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg xattn --obj oracle --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj oracle --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg concat --obj oracle --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg sct --obj distill --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj distill --seed 0 --no_cond
+--stage H4 --iface learned --ctx none --agg none --seed 0
+--stage H4 --iface ltf --ctx none --agg none --seed 0
+--stage H4 --iface learned --ctx stats --agg sct --seed 0 --h5
+--stage H4 --iface learned --ctx stats --agg deepsets --seed 0 --h5
+--stage H4 --iface learned --ctx stats --agg xattn --seed 0 --h5
+--stage H4 --iface pool --ctx stats --agg sct --seed 0 --h5
+--stage H4 --iface learned --ctx fragl --agg sct --seed 0 --h5
+--stage H4 --iface learned --ctx fragl --agg xattn --seed 0 --h5
+--stage H4 --iface learned --ctx fragl --agg deepsets --seed 0 --h5
+--stage H4 --iface learned --ctx stats --agg sct --D 100 --ddim 8 --seed 0 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 100 --ddim 8 --seed 0 --no_cond
+--stage H4 --iface learned --ctx stats --agg sct --D 20 --ddim 32 --seed 0 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 20 --ddim 32 --seed 0 --no_cond
+--stage H2 --iface controlled --ctx stats --agg sct --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg xattn --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg deepsets --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg qpool --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg concat --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg feat --seed 1 --h5
+--stage H2 --iface controlled --ctx none --agg none --seed 1
+--stage H2 --iface controlled --ctx none --agg none_big --seed 1
+--stage H2 --iface controlled --ctx stats --agg plugin --seed 1 --h5
+--stage H2 --iface controlled --ctx stats64 --agg sct --seed 1 --h5
+--stage H2 --iface controlled --ctx frag --agg sct --seed 1 --h5
+--stage H2 --iface controlled --ctx frag --agg xattn --seed 1 --h5
+--stage H2 --iface controlled --ctx frag --agg deepsets --seed 1 --h5
+--stage H2 --iface controlled --ctx stats --agg sct --obj oracle --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg xattn --obj oracle --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj oracle --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg concat --obj oracle --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg sct --obj distill --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj distill --seed 1 --no_cond
+--stage H4 --iface learned --ctx none --agg none --seed 1
+--stage H4 --iface ltf --ctx none --agg none --seed 1
+--stage H4 --iface learned --ctx stats --agg sct --seed 1 --h5
+--stage H4 --iface learned --ctx stats --agg deepsets --seed 1 --h5
+--stage H4 --iface learned --ctx stats --agg xattn --seed 1 --h5
+--stage H4 --iface pool --ctx stats --agg sct --seed 1 --h5
+--stage H4 --iface learned --ctx fragl --agg sct --seed 1 --h5
+--stage H4 --iface learned --ctx fragl --agg xattn --seed 1 --h5
+--stage H4 --iface learned --ctx fragl --agg deepsets --seed 1 --h5
+--stage H4 --iface learned --ctx stats --agg sct --D 100 --ddim 8 --seed 1 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 100 --ddim 8 --seed 1 --no_cond
+--stage H4 --iface learned --ctx stats --agg sct --D 20 --ddim 32 --seed 1 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 20 --ddim 32 --seed 1 --no_cond
+--stage H2 --iface controlled --ctx stats --agg sct --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg xattn --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg deepsets --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg qpool --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg concat --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg feat --seed 2 --h5
+--stage H2 --iface controlled --ctx none --agg none --seed 2
+--stage H2 --iface controlled --ctx none --agg none_big --seed 2
+--stage H2 --iface controlled --ctx stats --agg plugin --seed 2 --h5
+--stage H2 --iface controlled --ctx stats64 --agg sct --seed 2 --h5
+--stage H2 --iface controlled --ctx frag --agg sct --seed 2 --h5
+--stage H2 --iface controlled --ctx frag --agg xattn --seed 2 --h5
+--stage H2 --iface controlled --ctx frag --agg deepsets --seed 2 --h5
+--stage H2 --iface controlled --ctx stats --agg sct --obj oracle --seed 2 --no_cond
+--stage H2 --iface controlled --ctx stats --agg xattn --obj oracle --seed 2 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj oracle --seed 2 --no_cond
+--stage H2 --iface controlled --ctx stats --agg concat --obj oracle --seed 2 --no_cond
+--stage H2 --iface controlled --ctx stats --agg sct --obj distill --seed 2 --no_cond
+--stage H2 --iface controlled --ctx stats --agg deepsets --obj distill --seed 2 --no_cond
+--stage H4 --iface learned --ctx none --agg none --seed 2
+--stage H4 --iface ltf --ctx none --agg none --seed 2
+--stage H4 --iface learned --ctx stats --agg sct --seed 2 --h5
+--stage H4 --iface learned --ctx stats --agg deepsets --seed 2 --h5
+--stage H4 --iface learned --ctx stats --agg xattn --seed 2 --h5
+--stage H4 --iface pool --ctx stats --agg sct --seed 2 --h5
+--stage H4 --iface learned --ctx fragl --agg sct --seed 2 --h5
+--stage H4 --iface learned --ctx fragl --agg xattn --seed 2 --h5
+--stage H4 --iface learned --ctx fragl --agg deepsets --seed 2 --h5
+--stage H4 --iface learned --ctx stats --agg sct --D 100 --ddim 8 --seed 2 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 100 --ddim 8 --seed 2 --no_cond
+--stage H4 --iface learned --ctx stats --agg sct --D 20 --ddim 32 --seed 2 --no_cond
+--stage H4 --iface learned --ctx none --agg none --D 20 --ddim 32 --seed 2 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft B --seed 0 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft E --seed 0 --no_cond
+--stage H5 --iface controlled --ctx none --agg none --ft C --seed 0 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft B --seed 1 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft E --seed 1 --no_cond
+--stage H5 --iface controlled --ctx none --agg none --ft C --seed 1 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft B --seed 2 --no_cond
+--stage H5 --iface controlled --ctx stats --agg sct --ft E --seed 2 --no_cond
+--stage H5 --iface controlled --ctx none --agg none --ft C --seed 2 --no_cond
