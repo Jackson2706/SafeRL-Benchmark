@@ -137,3 +137,4 @@ dmypy.json
 # SafeRL-Benchmark outputs
 /results/
 /.ruff_cache/
+/artifacts/

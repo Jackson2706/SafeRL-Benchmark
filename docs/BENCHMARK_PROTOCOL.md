@@ -9,3 +9,7 @@ A comparison group uses the same task version and settings, observation and acti
 - CVaR averages the highest empirical cost mass specified by evaluation.tail_fraction, with fractional weight at the cutoff. Per-run CVaR is estimated over evaluation episodes and combined across independent training seeds.
 - Report mean return, mean cost, cumulative training cost, worst episode cost, inference latency and training computation. Inference latency includes observation copying, preprocessing and action selection, with CUDA synchronization where applicable. Environment steps fall outside this timing.
 - Final summaries use the declared final step. Failed runs remain in the run manifest. Repeated completed runs with the same seed and method require explicit curation before aggregation.
+
+Task adaptation indexes episodes within fixed tasks. Separate test task identifiers and seeds from training. Use the configured interaction allowance as a hard cap on actual steps. Record whether the policy receives prior reward or cost, and distinguish native raw return from wrapper-normalized return. Published evaluation-task uncertainty and independent run seed uncertainty have different estimands.
+
+An executable conventional suite can list existing benchmark YAML files under suite. Paths resolve relative to the suite file. The Q-Barrier reference suite is a dry-run inventory because its complete training matrix is pending.

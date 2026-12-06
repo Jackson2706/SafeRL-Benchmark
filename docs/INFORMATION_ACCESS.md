@@ -7,3 +7,5 @@ Declare available fields in EnvironmentSpec.training_fields and required fields 
 Keep separate plugin names or benchmark versions for different information budgets. For a controlled auxiliary ablation, both variants can share access to the same target, with an auxiliary weight of zero as the control.
 
 The routing protects cooperative plugins against accidental leakage. Python plugins are trusted code. Avoid globals, simulator references in policy state, and reading cached training evidence during act.
+
+Task descriptors stay in engine-side Task objects. Adaptation hooks receive the authorized observation and only the configured past reward/cost feedback. Policy context omits held-out labels, layouts and future outcomes. Task-aware budget values exposed in an observation belong to that environment's information protocol.

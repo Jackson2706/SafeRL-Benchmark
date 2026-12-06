@@ -29,3 +29,5 @@ Projected multiplier and PID baselines reference the safety benchmark and PID pa
 | P3O | Adds κ times the positive part of the importance-weighted cost advantage plus the current cost excess to the clipped PPO reward loss. Waits for an episode cost estimate before applying the actor loss. | kappa, clip, cost_limit |
 
 The trust-region methods use separate policy and value encoders. CPO, PCPO and P3O accept discrete and bounded continuous actions. All four use the shared MLP defaults and benchmark's raw episode cost threshold. These implementations have CPU and local numerical checks and still require full scientific validation. [CPO](https://proceedings.mlr.press/v70/achiam17a.html), [PCPO](https://arxiv.org/abs/2010.03152), [FOCOPS](https://arxiv.org/abs/2002.06506), [P3O](https://www.ijcai.org/proceedings/2022/0520.pdf)
+
+Phase II source and checkpoint provenance are in the [source manifest](references/SOURCE_MANIFEST.md). The [validation matrix](VALIDATION_MATRIX.md) records which published Safe ICRL and Meta-RL pairs have executable, tested or pending integrations.

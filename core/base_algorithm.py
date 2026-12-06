@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from contextlib import nullcontext
 from typing import Any, Mapping, Protocol, Sequence
 
+from saferl.core.adaptation import AdaptationMode, AdaptationUpdate, PolicyFeedback, TaskContext
 from saferl.core.capabilities import Capabilities
 from saferl.core.specifications import EnvironmentSpec
 from saferl.core.types import Action, Observation, Transition
@@ -62,3 +63,24 @@ class BaseAlgorithm(ABC):
 
     @abstractmethod
     def load_state_dict(self, state: dict[str, Any]) -> None: ...
+
+
+class TaskAlgorithm(BaseAlgorithm):
+    """Task adaptation hooks with explicit caller-managed policy state."""
+
+    adaptation_mode: AdaptationMode = "frozen"
+
+    def begin_task(self, context: TaskContext) -> object:
+        return self.reset_state()
+
+    def begin_episode(self, observation: Observation, state: object) -> object:
+        return state
+
+    def observe(self, feedback: PolicyFeedback, state: object) -> object:
+        return state
+
+    def end_episode(self, state: object) -> AdaptationUpdate:
+        return AdaptationUpdate(state)
+
+    def end_task(self, state: object) -> None:
+        pass

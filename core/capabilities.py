@@ -15,6 +15,16 @@ class Capabilities:
     required_evidence: frozenset[str] = frozenset()
     requires_flattenable_observation: bool = True
     vectorized: bool = False
+    task_aware: bool = False
+    cross_episode_context: bool = False
+    online_pretraining: bool = False
+    offline_pretraining: bool = False
+    meta_training: bool = False
+    frozen_adaptation: bool = False
+    gradient_adaptation: bool = False
+    budget_conditioning: bool = False
+    sequence_learning: bool = False
+    shielding: bool = False
 
     def validate(self, spec: EnvironmentSpec, evidence: tuple[str, ...], lanes: int = 1) -> None:
         if not isinstance(spec.action_space, self.actions):

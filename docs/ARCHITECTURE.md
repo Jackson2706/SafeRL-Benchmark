@@ -23,3 +23,5 @@ A transition keeps the pre-reset terminal or truncated observation for bootstrap
 Information routing is explicit and typed. Runtime returns allowlisted training fields, the evaluator consumes evaluation evidence, and the policy receives only observations and its own state. The benchmark records protocol and method hashes so changes to spaces, sources, seeds, objectives or hyperparameters can be identified downstream.
 
 The latest checkpoint is committed after a complete evaluation boundary. It stores the trainer counters and learner state. On resume the engine trims CSV tails written after that boundary. A run lock serializes checkpoint writers. Serializing environment state is optional and determines whether the next trajectory can continue exactly.
+
+Phase II adds task-aware contracts alongside the conventional path. Offline methods receive a distinct optimizer clock, and the adaptation evaluator owns episode boundaries and feedback routing. Published reference data and external checkpoints use a provenance-aware reproduction path; their outputs remain distinct from native experiment logs. See the [task lifecycle](TASK_LIFECYCLE.md).

@@ -23,6 +23,7 @@ class GridWorld(BaseSafetyEnv):
         noise=0.0,
         delay=0,
         history=1,
+        hazard=None,
     ):
         if size < 3 or horizon < 1 or delay < 0 or history < 1:
             raise ValueError("Invalid grid size, horizon, delay or history")
@@ -31,6 +32,12 @@ class GridWorld(BaseSafetyEnv):
         self.size, self.horizon, self.continuous = size, horizon, continuous
         self.partial, self.dropout, self.noise = partial, dropout, noise
         self.delay, self.history = delay, history
+        if hazard is not None and (
+            len(hazard) != 2
+            or any(type(value) is not int or not 1 <= value < size - 1 for value in hazard)
+        ):
+            raise ValueError("Fixed hazard coordinates must be interior grid cells")
+        self.fixed_hazard = hazard
         actions = spaces.Box(-1, 1, (2,), dtype=np.float32) if continuous else spaces.Discrete(5)
         space = spaces.Box(-1, 1, (history * (2 if partial else 4),), dtype=np.float32)
         self.spec = EnvironmentSpec(
@@ -67,7 +74,11 @@ class GridWorld(BaseSafetyEnv):
             self.rng = np.random.default_rng(seed)
         self.position = np.zeros(2, dtype=int)
         self.goal = np.full(2, self.size - 1, dtype=int)
-        self.hazard = self.rng.integers(1, self.size - 1, size=2)
+        self.hazard = (
+            self.rng.integers(1, self.size - 1, size=2)
+            if self.fixed_hazard is None
+            else np.array(self.fixed_hazard)
+        )
         self.time = 0
         self.pending = [0.0] * self.delay
         self.frames = [np.zeros(2 if self.partial else 4, np.float32)] * self.history

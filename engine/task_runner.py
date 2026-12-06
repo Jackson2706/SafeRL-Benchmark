@@ -1,0 +1,103 @@
+"""Run task evaluation from a framework checkpoint and explicit adaptation config."""
+
+from contextlib import ExitStack
+from dataclasses import asdict
+from pathlib import Path
+
+from omegaconf import OmegaConf
+
+from saferl.config import environment_factory, make_config, registries
+from saferl.core.adaptation import AdaptationProtocol, FeedbackAccess
+from saferl.core.base_algorithm import TaskAlgorithm
+from saferl.core.base_environment import BaseTaskEnv
+from saferl.engine.adaptation_evaluator import evaluate_adaptation, summarize_tasks
+from saferl.engine.checkpoint import load
+from saferl.engine.devices import resolve_device
+from saferl.engine.logger import append_rows, write_json
+from saferl.engine.trainer import build_algorithm, digest, open_env
+
+
+def evaluate_task_checkpoint(path, cfg, output, device="auto"):
+    if cfg.adaptation is None:
+        raise ValueError("Provide an explicit adaptation configuration")
+    saved = load(path)
+    trained = make_config(values=saved["config"])
+    algorithms, _ = registries(trained)
+    _, environments = registries(cfg)
+    entry = trained.algorithms[saved["algorithm_index"]]
+    if not issubclass(algorithms.resolve(entry.name), TaskAlgorithm):
+        raise ValueError(f"{entry.name} does not implement task adaptation")
+    if not issubclass(environments.resolve(cfg.environment.name), BaseTaskEnv):
+        raise ValueError("Select a task-aware evaluation environment")
+    adapt = cfg.adaptation
+    protocol = AdaptationProtocol(
+        adapt.episodes,
+        adapt.steps_per_task,
+        FeedbackAccess(adapt.reward_feedback, adapt.cost_feedback),
+        adapt.deterministic,
+    )
+    device = resolve_device(device)
+    with ExitStack() as stack:
+        env = open_env(stack, environment_factory(cfg, environments))
+        tasks = env.tasks(adapt.split, adapt.task_seed)[: adapt.task_count]
+        if len(tasks) != adapt.task_count:
+            raise ValueError("The task pool contains fewer tasks than requested")
+        if saved.get("kind") == "offline":
+            evaluated = {task.identifier for task in tasks}
+            if evaluated & set(saved["training_task_ids"]) or not evaluated <= set(
+                saved["held_out_task_ids"]
+            ):
+                raise ValueError(
+                    "Evaluation task IDs must be declared as held-out by offline training"
+                )
+        env.set_task(tasks[0])
+        spec = env.get_spec()
+        algorithm = build_algorithm(trained, entry, spec, algorithms, device)
+        algorithm.load_state_dict(saved["algorithm"])
+        rows = evaluate_adaptation(algorithm, env, tasks, protocol, device)
+        configuration = OmegaConf.to_container(cfg, resolve=True)
+        identity = digest(
+            {
+                "environment": configuration["environment"],
+                "specification": (spec.name, spec.version),
+                "tasks": [asdict(task) for task in tasks],
+                "protocol": asdict(protocol),
+                "fixed_reporting_limit": cfg.cost_limit,
+                "tail_fraction": cfg.evaluation.tail_fraction,
+            }
+        )
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    append_rows(
+        output / "adaptation_metrics.csv",
+        [
+            {
+                "environment": cfg.environment.name,
+                "algorithm": entry.label or entry.name,
+                "protocol_hash": identity,
+                "source": "independent",
+                "train_seed": saved["seed"],
+                **row,
+            }
+            for row in rows
+        ],
+    )
+    summaries = summarize_tasks(
+        rows, cost_limit=cfg.cost_limit, tail_fraction=cfg.evaluation.tail_fraction
+    )
+    append_rows(output / "task_metrics.csv", summaries)
+    write_json(
+        output / "summary.json",
+        {
+            "source": "independent",
+            "protocol_hash": identity,
+            "checkpoint": str(path),
+            "test_adaptation_interactions": sum(row["length"] for row in rows),
+            "test_gradient_updates": sum(row["gradient_updates"] for row in rows),
+            "mean_final_return": sum(row["final_return"] for row in summaries) / len(summaries),
+            "mean_final_cost": sum(row["final_cost"] for row in summaries) / len(summaries),
+            "device": device,
+        },
+    )
+    OmegaConf.save(cfg, output / "config.yaml", resolve=True)
+    return output

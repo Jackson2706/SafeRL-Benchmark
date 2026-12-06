@@ -1,0 +1,9 @@
+name: history_auxiliary_debug
+environment:
+  name: gridworld
+  kwargs: {partial: true, horizon: 8, hazard: [2, 1]}
+algorithms:
+  - name: history_auxiliary
+    plugin: saferl.algorithms.proposed.history_auxiliary:HistoryAuxiliary
+    kwargs: {length: 8}
+training: {seeds: [0], device: cpu}

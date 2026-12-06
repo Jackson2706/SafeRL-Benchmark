@@ -16,6 +16,7 @@ from filelock import FileLock, Timeout
 from gymnasium import spaces
 from omegaconf import OmegaConf
 
+from saferl.core.base_environment import BaseTaskEnv
 from saferl.config import environment_factory, make_config, registries
 from saferl.engine import checkpoint
 from saferl.engine.devices import resolve_device
@@ -230,7 +231,9 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
     if previous:
         if (algorithm_index, seed) != (previous["algorithm_index"], previous["seed"]):
             raise ValueError("Resume requires the checkpoint's algorithm and seed")
-        stored = json.loads(json.dumps(previous["config"]))
+        previous_config = make_config(values=previous["config"])
+        previous_resolved = OmegaConf.to_container(previous_config, resolve=True)
+        stored = json.loads(json.dumps(previous_resolved))
         options = stored["algorithms"][algorithm_index]["kwargs"]
         supplied = requested["algorithms"][algorithm_index]["kwargs"]
         if any(key not in options or options[key] != value for key, value in supplied.items()):
@@ -238,7 +241,7 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
         stored["algorithms"][algorithm_index]["kwargs"] = supplied
         if stored != requested:
             raise ValueError("Resume requires the checkpoint's configuration")
-        cfg = make_config(values=previous["config"])
+        cfg = previous_config
         algo = cfg.algorithms[algorithm_index]
         resolved = OmegaConf.to_container(cfg, resolve=True)
     (run_dir / "checkpoints").mkdir(exist_ok=True)
@@ -273,6 +276,8 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
         checkpoint.seed_all(seed, use_cuda)
         algorithms, environments = registries(cfg)
         factory = environment_factory(cfg, environments)
+        if issubclass(environments.resolve(cfg.environment.name), BaseTaskEnv):
+            raise ValueError("Task-aware environments require a task-aware training runtime")
         with ExitStack() as stack:
             train_envs = [open_env(stack, factory) for _ in range(cfg.training.lanes)]
             spec = train_envs[0].get_spec()
@@ -288,7 +293,7 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                     if key not in {"device", "cost_limit"} and key not in cfg.network
                 } | resolved["algorithms"][algorithm_index]["kwargs"]
                 resolved = json.loads(json.dumps(resolved))
-            if previous and previous["config"] != resolved:
+            if previous and previous_resolved != resolved:
                 raise ValueError("Resume requires the checkpoint's effective configuration")
             if not previous and resolved != requested:
                 OmegaConf.save(OmegaConf.create(resolved), run_dir / "config.yaml", resolve=True)

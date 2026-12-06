@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Mapping
 
 from saferl.core.specifications import EnvironmentSpec
+from saferl.core.task import Task, TaskSplit, TaskStep
 from saferl.core.types import Action, Observation, Step
 
 
@@ -28,3 +29,16 @@ class BaseSafetyEnv(ABC):
 
     def load_state_dict(self, state: dict[str, Any]) -> None:
         raise NotImplementedError
+
+
+class BaseTaskEnv(BaseSafetyEnv):
+    """Environment contract for fixed tasks spanning multiple episodes."""
+
+    @abstractmethod
+    def tasks(self, split: TaskSplit, seed: int) -> tuple[Task, ...]: ...
+
+    @abstractmethod
+    def set_task(self, task: Task) -> None: ...
+
+    @abstractmethod
+    def step_task(self, action: Action) -> TaskStep: ...

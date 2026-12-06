@@ -8,3 +8,5 @@
 - Weights & Biases, paired statistical comparisons, automated tuning and checkpoint selection policies beyond the last evaluation are pending.
 
 The CPU suite uses temporary output directories. The external Q-Barrier task requires a separate source checkout for end-to-end validation.
+
+Phase II simulator-only and native debug validation are recorded in the [validation matrix](VALIDATION_MATRIX.md). The published Figure 1 redraw used the checksum-verified authors' CSV. All five official Q-Barrier checkpoints completed reduced upstream CPU smoke evaluations. Scientific reproduction and the 25-cell training matrix remain incomplete.

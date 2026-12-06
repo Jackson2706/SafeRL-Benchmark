@@ -62,3 +62,15 @@ See the [architecture](docs/ARCHITECTURE.md), [benchmark protocol](docs/BENCHMAR
 Training and checkpoint evaluation default to `auto`. With a CUDA-enabled PyTorch build, the benchmark selects a visible NVIDIA GPU by compute capability, then total device memory. Otherwise it uses the CPU. This is a hardware heuristic. Small runs can be faster on the CPU, and simulator stepping runs on the CPU.
 
 Use `--set training.device=cpu` or `--set training.device=cuda:0` to pin training. Use `saferl evaluate --device cpu --checkpoint PATH` to pin evaluation. The run records the selected training device, and resuming a new checkpoint reuses that device.
+
+## Phase II and the Q-Barrier comparison
+
+Redraw the authors' Figure 1 directly from their pinned, checksum-verified table.
+
+```bash
+saferl reproduce --benchmark q_barrier --source published-reference \
+  --download --output artifacts/figures/q_barrier/published
+saferl benchmark --config configs/benchmarks/q_barrier/suite.yaml --dry-run
+```
+
+The [reproduction guide](docs/REPRODUCTION_GUIDE.md) covers a local CSV, isolated Q-Barrier and SCARED checkpoint launchers, and the CPU teacher/offline/adaptation example. The [validation matrix](docs/VALIDATION_MATRIX.md) tracks the 25 combinations and identifies missing baseline implementations and assets.

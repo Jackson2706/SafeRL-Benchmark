@@ -11,3 +11,5 @@ For model-based or hybrid methods, add the relevant paradigms and compose a Worl
 A shield should implement ActionIntervention on policy observation and proposed action. A shield permitted to see more information changes the deployment protocol. Replay should store the action actually executed.
 
 A vectorized plugin can declare vectorized support and set training.lanes above one. Runtime.collect_batch steps a prefix of lanes and rejects any batch that would exceed the next evaluation boundary. Track policy state per lane and use a shorter batch at the boundary. Built-in learners currently use one lane.
+
+For ICRL and Meta-RL, implement TaskAlgorithm and declare the adaptation capabilities. The scope of gradient adaptation is covered in the [Meta-RL guide](META_RL_GUIDE.md). Offline plugins can implement OfflineTaskAlgorithm and use the optimizer-update scheduler in engine/offline_runtime.py.

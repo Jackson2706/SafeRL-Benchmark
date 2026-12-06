@@ -22,11 +22,12 @@ package-dir = { saferl = "." }
 packages = [
     "saferl", "saferl.algorithms", "saferl.algorithms.off_policy",
     "saferl.algorithms.on_policy", "saferl.algorithms.proposed", "saferl.analysis",
-    "saferl.components", "saferl.core", "saferl.engine", "saferl.environments",
+    "saferl.components", "saferl.core", "saferl.engine", "saferl.environments", "saferl.datasets",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["reference_simulator: requires a pinned external simulator checkout and environment"]
 
 [tool.ruff]
 target-version = "py310"

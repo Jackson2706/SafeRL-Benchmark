@@ -49,6 +49,18 @@ class LoggingConfig:
 
 
 @dataclass
+class AdaptationConfig:
+    split: str = "test"
+    task_seed: int = 42
+    task_count: int = 2
+    episodes: int = 3
+    steps_per_task: int = 100
+    reward_feedback: bool = False
+    cost_feedback: bool = False
+    deterministic: bool = True
+
+
+@dataclass
 class BenchmarkConfig:
     name: str = "debug"
     version: str = "1"
@@ -57,6 +69,7 @@ class BenchmarkConfig:
     network: dict[str, Any] = field(default_factory=dict)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
+    adaptation: AdaptationConfig | None = None
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     cost_limit: float = 1.0
     training_evidence: list[str] = field(default_factory=list)
@@ -134,6 +147,15 @@ def validate(cfg):
         or not 0 < cfg.evaluation.tail_fraction <= 1
     ):
         raise ValueError("Invalid cost limit or CVaR tail fraction")
+    if cfg.adaptation is not None:
+        adaptation = cfg.adaptation
+        if (
+            adaptation.split not in ("validation", "test", "ood")
+            or not 0 <= adaptation.task_seed < 2**32
+        ):
+            raise ValueError("Adaptation requires an evaluation split and a 32-bit task seed")
+        if min(adaptation.task_count, adaptation.episodes, adaptation.steps_per_task) < 1:
+            raise ValueError("Adaptation counts and interaction allowances must be positive")
     if cfg.checkpoint_selection != "final":
         raise ValueError("Only final checkpoint selection is supported")
     if cfg.comparison not in ("performance", "controlled"):
@@ -180,7 +202,13 @@ def registries(cfg):
         BaseSafetyEnv,
         {
             "gridworld": "saferl.environments.gridworld:GridWorld",
+            "task_gridworld": "saferl.environments.task_gridworld:TaskGridWorld",
             "qbarrier_darkroom": "saferl.environments.safe_darkroom:QBarrierDarkRoom",
+            "safe_darkroom": "saferl.environments.reference_tasks:SafeDarkRoom",
+            "safe_dark_mujoco_point": "saferl.environments.reference_tasks:SafeDarkMujocoPoint",
+            "safe_dark_mujoco_car": "saferl.environments.reference_tasks:SafeDarkMujocoCar",
+            "safe_velocity_half_cheetah": "saferl.environments.reference_tasks:SafeVelocityHalfCheetah",
+            "safe_velocity_ant": "saferl.environments.reference_tasks:SafeVelocityAnt",
             "gymnasium": "saferl.environments.adapters:GymnasiumEnv",
             "safety_gymnasium": "saferl.environments.adapters:SafetyGymnasiumEnv",
             **{
@@ -212,3 +240,21 @@ def environment_factory(cfg, environments):
         return implementation(**(kwargs | (shift or {})))
 
     return create
+
+
+def benchmark_configs(path, overrides=(), ancestors=()):
+    """Expand an optional suite of existing-style benchmark configurations."""
+    path = Path(path).resolve()
+    if path in ancestors:
+        raise ValueError(f"Cyclic benchmark suite: {path}")
+    document = OmegaConf.load(path)
+    if OmegaConf.is_dict(document) and "suite" in document:
+        entries = document["suite"]
+        if set(document) != {"suite"} or not OmegaConf.is_list(entries) or not entries:
+            raise ValueError(f"Expected a nonempty suite list in {path}")
+        for entry in entries:
+            if not isinstance(entry, str):
+                raise ValueError(f"Expected a benchmark path in {path}")
+            yield from benchmark_configs(path.parent / entry, overrides, (*ancestors, path))
+    else:
+        yield make_config(path, overrides)

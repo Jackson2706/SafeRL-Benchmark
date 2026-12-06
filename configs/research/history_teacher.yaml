@@ -1,0 +1,8 @@
+name: history_teacher_debug
+environment:
+  name: gridworld
+  kwargs: {partial: true, horizon: 8, hazard: [2, 1]}
+algorithms:
+  - name: ppo_lag
+    kwargs: {epochs: 1, rollout: 8, minibatch: 8}
+training: {steps: 32, seeds: [0], device: cpu}

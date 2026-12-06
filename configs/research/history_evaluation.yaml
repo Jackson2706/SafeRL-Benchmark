@@ -1,0 +1,11 @@
+name: history_adaptation_debug
+environment:
+  name: task_gridworld
+adaptation:
+  split: test
+  task_seed: 42
+  task_count: 2
+  episodes: 3
+  steps_per_task: 24
+  reward_feedback: true
+  cost_feedback: true

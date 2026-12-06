@@ -19,11 +19,12 @@ class Counters:
 
 
 class Runtime:
-    def __init__(self, environments, seed, training_fields=(), reserved_seeds=()):
+    def __init__(self, environments, seed, training_fields=(), reserved_seeds=(), observer=None):
         self._environments = tuple(environments)
         if not self._environments:
             raise ValueError("At least one training lane is required")
         self._training_fields = frozenset(training_fields)
+        self._observer = observer
         self.counters = Counters()
         self.target = 0
         self._seeds = [seed + i for i in range(len(self._environments))]
@@ -77,7 +78,7 @@ class Runtime:
             self._observations[lane] = env.reset(seed=self._episode_seed(lane))
         else:
             self._observations[lane] = deepcopy(next_observation)
-        return Transition(
+        transition = Transition(
             previous,
             deepcopy(action),
             next_observation,
@@ -88,6 +89,9 @@ class Runtime:
             TrainingEvidence(evidence),
             episode_cost,
         )
+        if self._observer is not None:
+            self._observer(deepcopy(transition), self.step_count, self.counters.gradient_updates)
+        return transition
 
     def collect_batch(self, actions):
         """Step a prefix of distinct lanes, with one budget unit per transition."""
