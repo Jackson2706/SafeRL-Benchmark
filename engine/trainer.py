@@ -198,7 +198,7 @@ def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved, device):
     }
 
 
-def run(cfg, algorithm_index, seed, resume=None):
+def run(cfg, algorithm_index, seed, resume=None, *, stop_at=None):
     algo = cfg.algorithms[algorithm_index]
     if seed not in cfg.training.seeds:
         raise ValueError("Run seed must be declared in the benchmark")
@@ -219,12 +219,12 @@ def run(cfg, algorithm_index, seed, resume=None):
         raise ValueError(f"Another process is writing run {run_dir}") from error
     try:
         previous = checkpoint.load(resume) if resume else None
-        return _execute(cfg, algorithm_index, seed, run_dir, previous)
+        return _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at)
     finally:
         lock.release()
 
 
-def _execute(cfg, algorithm_index, seed, run_dir, previous):
+def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
     algo = cfg.algorithms[algorithm_index]
     resolved = OmegaConf.to_container(cfg, resolve=True)
     requested = json.loads(json.dumps(resolved))
@@ -244,6 +244,9 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
         cfg = previous_config
         algo = cfg.algorithms[algorithm_index]
         resolved = OmegaConf.to_container(cfg, resolve=True)
+    if stop_at is not None and stop_at not in cfg.evaluation.milestones:
+        raise ValueError("A staged stop must be an evaluation milestone")
+    limit = cfg.training.steps if stop_at is None else stop_at
     (run_dir / "checkpoints").mkdir(exist_ok=True)
     (run_dir / "logs").mkdir(exist_ok=True)
     metadata_path = run_dir / "metadata.json"
@@ -284,7 +287,12 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
             algorithm = build_algorithm(cfg, algo, spec, algorithms, device)
             with checkpoint.isolated_rng(cfg.evaluation.seeds[0]):
                 eval_envs = scenario_envs(stack, cfg, factory)
-            runtime = Runtime(train_envs, seed, cfg.training_evidence, cfg.evaluation.seeds)
+            runtime = Runtime(
+                train_envs,
+                seed,
+                cfg.training_evidence,
+                [*cfg.evaluation.seeds, *cfg.evaluation.reserved_test_seeds],
+            )
             effective = algorithm.effective_config()
             if effective is not None:
                 resolved["algorithms"][algorithm_index]["kwargs"] = {
@@ -326,9 +334,13 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                     cfg, algo, spec, algorithm, seed, run_dir.name, resolved, device
                 )
             write_json(metadata_path, metadata)
-            while runtime.step_count < cfg.training.steps:
+            while runtime.step_count < limit:
                 interval = cfg.evaluation.interval
-                target = min(cfg.training.steps, (runtime.step_count // interval + 1) * interval)
+                target = min(limit, (runtime.step_count // interval + 1) * interval)
+                if cfg.evaluation.milestones:
+                    target = next(
+                        step for step in cfg.evaluation.milestones if step > runtime.step_count
+                    )
                 runtime.target = target
                 start = perf_counter()
                 algorithm.train_until(runtime, target)
@@ -354,10 +366,16 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                             if value is not None:
                                 writer.add_scalar(f"{name}/{key}", value, target)
                 counters = asdict(runtime.counters)
+                counters.update(runtime.training_episode_metrics())
                 append_rows(
                     run_dir / "train_metrics.csv",
                     [
-                        {"step": target, **counters, "training_seconds": training_time},
+                        {
+                            "step": target,
+                            **counters,
+                            "training_seconds": training_time,
+                            **algorithm.training_diagnostics(),
+                        },
                     ],
                 )
                 append_rows(run_dir / "eval_metrics.csv", evaluation_rows)
@@ -374,6 +392,10 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                     "latest": latest,
                 }
                 checkpoint.save(run_dir / "checkpoints" / "latest.pt", state)
+                if cfg.evaluation.milestones:
+                    snapshot = run_dir / "checkpoints" / f"step-{target}.pt"
+                    if not snapshot.exists():
+                        snapshot.hardlink_to(run_dir / "checkpoints" / "latest.pt")
             write_json(
                 run_dir / "summary.json",
                 {
@@ -388,7 +410,10 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous):
                     "checkpoint": "checkpoints/latest.pt",
                 },
             )
-        metadata.update(status="completed", completed_at=timestamp())
+        metadata.update(
+            status="completed" if runtime.step_count == cfg.training.steps else "paused",
+            completed_at=timestamp(),
+        )
     except BaseException as error:
         metadata.update(
             status="interrupted" if isinstance(error, KeyboardInterrupt) else "failed",

@@ -18,6 +18,9 @@ class TrainingEvidence:
 class EvaluationEvidence:
     success: bool | None = None
     collision: bool | None = None
+    aborted: bool | None = None
+    behavior_risks: tuple[tuple[int, float], ...] = ()
+    diagnostic: bool = False
 
 
 @dataclass(frozen=True)

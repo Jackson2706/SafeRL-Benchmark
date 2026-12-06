@@ -83,3 +83,17 @@ saferl benchmark --config configs/benchmarks/controlled/suite.yaml --dry-run \
 ```
 
 The [controlled protocol](docs/BENCHMARK_PROTOCOL.md#controlled-v1-task-protocol) specifies the shared tasks, budgets and seed schedule. The dry run resolves all 25 pairs and reports execution blockers. Use `--profile debug` or `--profile development` to reduce the planned training allowance, or `--backbone-matched` for compatible ICRL methods.
+
+### Compositional safe RL
+
+The ECS-RL research package studies safety under unseen combinations of observed hazards.
+The benchmark includes learned RO, MV and PS runtime task composition, DQN and PPO-Lagrangian.
+Install the `research` extra for the finite HiGHS inference backend.
+
+```bash
+saferl benchmark --config configs/benchmarks/compositional_safety/suite.yaml --dry-run
+```
+
+See [ECS-RL method](docs/ECS_RL_METHOD.md) and [experiment commands](docs/ECS_RL_EXPERIMENTS.md).
+
+The [Phase II development protocol](docs/ECS_RL_DEVELOPMENT.md) runs staged checkpoints on three seeds, reserves a separate final test manifest, and exports the study figures and optional W&B records.

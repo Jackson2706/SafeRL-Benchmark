@@ -1,0 +1,32 @@
+include:
+  - ../../environments/compositional_gridworld.yaml
+name: ecs_zero_shot
+version: "1"
+comparison: controlled
+network: {hidden: [32, 32]}
+training: {steps: 2000, seeds: [0], device: cpu}
+evaluation:
+  interval: 2000
+  seeds: [20000, 20001, 20002, 20003, 20004, 20005, 20006, 20007]
+  shifts:
+    seen_ab: {hazards: 3, probe: false}
+    abc_additive: {hazards: 7, world: additive}
+    abc_positive: {hazards: 7, world: positive}
+    abc_negative: {hazards: 7, world: negative}
+    abc_uninformative: {hazards: 7, world: positive, probe: false}
+cost_limit: 0.0
+algorithms:
+  - name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    kwargs: &replay {batch_size: 32, warmup: 32, target_interval: 100}
+  - name: runtime_composition_mv
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionMV
+    kwargs: *replay
+  - name: runtime_composition_ps
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionPS
+    kwargs: *replay
+  - name: runtime_composition_ro
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionRO
+    kwargs: *replay
+  - {name: dqn, kwargs: *replay}
+  - {name: ppo_lag, kwargs: {rollout: 64, epochs: 4}}

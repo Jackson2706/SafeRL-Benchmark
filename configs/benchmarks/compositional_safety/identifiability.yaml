@@ -1,0 +1,15 @@
+include:
+  - ../../environments/compositional_gridworld.yaml
+  - ../../algorithms/ecs_rl.yaml
+name: ecs_identifiability
+version: "1"
+comparison: controlled
+network: {hidden: [32, 32]}
+training: {steps: 2000, seeds: [0], device: cpu}
+evaluation:
+  interval: 500
+  seeds: [10010, 10011, 10012, 10013]
+  shifts:
+    seen_ab: {hazards: 3, probe: false}
+    abc_uninformative: {hazards: 7, world: positive, probe: false}
+cost_limit: 0.0

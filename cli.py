@@ -33,6 +33,7 @@ def parser():
     evaluate.add_argument("--protocol", choices=["episode", "adaptation"], default="episode")
     evaluate.add_argument("--config")
     evaluate.add_argument("--output")
+    evaluate.add_argument("--trace", action="store_true", help="Record adaptation decisions")
     dataset = sub.add_parser("generate-dataset")
     dataset.add_argument("--config", required=True)
     dataset.add_argument("--teacher", default="ppo_lag")
@@ -81,7 +82,7 @@ def parser():
         if command == "plot":
             analysis.add_argument("--smoothing", type=int, default=1)
             analysis.add_argument(
-                "--figure", choices=["learning", "adaptation"], default="learning"
+                "--figure", choices=["learning", "adaptation", "ecs"], default="learning"
             )
             analysis.add_argument("--task-data", help="Independent task-level CSV for adaptation")
             analysis.add_argument("--output", help="Adaptation figure output directory")
@@ -265,7 +266,11 @@ def main(argv=None):
                     raise ValueError("Adaptation evaluation requires --config and --output")
                 print(
                     evaluate_task_checkpoint(
-                        args.checkpoint, make_config(args.config), args.output, args.device
+                        args.checkpoint,
+                        make_config(args.config),
+                        args.output,
+                        args.device,
+                        trace=args.trace,
                     )
                 )
             else:
@@ -340,7 +345,17 @@ def main(argv=None):
                     result = official_checkpoint(*inputs, dry_run=args.dry_run, smoke=args.smoke)
                 print(json.dumps(result, indent=2))
         elif args.command == "plot":
-            if args.figure == "adaptation":
+            if args.figure == "ecs":
+                from saferl.analysis.compositional_safety import plot_compositional
+
+                if not args.output:
+                    raise ValueError("ECS plotting requires --output")
+                print(
+                    plot_compositional(
+                        args.results, args.benchmark, args.output, args.task_data, args.bootstrap
+                    )
+                )
+            elif args.figure == "adaptation":
                 from saferl.analysis.reproduction import independent_figure
 
                 if not args.task_data or not args.output:

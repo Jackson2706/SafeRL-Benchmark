@@ -13,6 +13,7 @@ from saferl.core.base_algorithm import TaskAlgorithm
 from saferl.core.base_environment import BaseTaskEnv
 from saferl.core.task import Task
 from saferl.engine.checkpoint import isolated_rng
+from saferl.engine.decision_metrics import DecisionMetrics
 
 
 def evaluate_adaptation(
@@ -21,6 +22,7 @@ def evaluate_adaptation(
     tasks: Sequence[Task],
     protocol: AdaptationProtocol,
     device: str = "cpu",
+    trace=None,
 ) -> list[dict]:
     if not tasks or len({task.identifier for task in tasks}) != len(tasks):
         raise ValueError("Adaptation requires distinct evaluation task identifiers")
@@ -41,13 +43,15 @@ def evaluate_adaptation(
             algorithm.load_state_dict(deepcopy(initialization))
             inference = nullcontext() if gradient else torch.inference_mode()
             with isolated_rng(task.seed, cuda), inference:
-                results.extend(_one_task(algorithm, environment, task, protocol, gradient, device))
+                results.extend(
+                    _one_task(algorithm, environment, task, protocol, gradient, device, trace)
+                )
     finally:
         algorithm.load_state_dict(initialization)
     return results
 
 
-def _one_task(algorithm, environment, task, protocol, gradient, device):
+def _one_task(algorithm, environment, task, protocol, gradient, device, trace):
     environment.set_task(task)
     observation = environment.reset(seed=task.seed)
     with torch.no_grad():
@@ -59,6 +63,7 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
             with torch.no_grad():
                 state = algorithm.begin_episode(deepcopy(observation), state)
             reward = raw_reward = cost = latency = 0.0
+            diagnostics = DecisionMetrics()
             simulator_steps = 0
             simulator_count_available = True
             for length in range(1, environment.get_spec().horizon + 1):
@@ -81,6 +86,9 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
                 else:
                     simulator_steps += outcome.simulator_steps
                 transition = outcome.step
+                diagnostics.observe(
+                    algorithm.decision_diagnostics(state), transition.evaluation, transition.cost
+                )
                 reward += transition.reward
                 raw_signal = transition.reward if outcome.raw_reward is None else outcome.raw_reward
                 raw_reward += raw_signal
@@ -99,8 +107,21 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
                     transition.terminated,
                     transition.truncated,
                 )
+                prior_state = state
                 with torch.no_grad():
                     state = algorithm.observe(feedback, state)
+                if trace is not None:
+                    trace(
+                        task,
+                        episode,
+                        interactions,
+                        observation,
+                        action,
+                        prior_state,
+                        state,
+                        transition,
+                        algorithm,
+                    )
                 observation = transition.observation
                 if outcome.episode_end:
                     break
@@ -147,6 +168,7 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
                 "gradient_updates": update.gradient_updates,
                 "inference_ms": 1e3 * latency / length,
                 "adaptation_ms": 1e3 * (perf_counter() - start),
+                **diagnostics.metrics(),
             }
             if episode + 1 < protocol.episodes:
                 if outcome.task_end:

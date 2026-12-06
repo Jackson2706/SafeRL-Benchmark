@@ -1,0 +1,12 @@
+include:
+  - ../../algorithms/runtime_composition.yaml
+name: ecs_composition_reference
+version: "1"
+comparison: controlled
+environment:
+  name: reference_composition_gridworld
+  plugin: saferl.environments.compositional_gridworld:ReferenceCompositionGridWorld
+training: {steps: 10000, seeds: [0], device: cpu}
+network: {hidden: [32, 32]}
+evaluation: {interval: 10000, seeds: [10000, 10001, 10002, 10003]}
+cost_limit: 0.0

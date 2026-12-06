@@ -47,9 +47,10 @@ class ReplayBatch(NamedTuple):
 
 class OffPolicyAlgorithm(TorchAlgorithm):
     constrained = False
+    replay_config = ReplayConfig
 
     def setup(self, env_spec, config):
-        self.configure(env_spec, config, ReplayConfig())
+        self.configure(env_spec, config, self.replay_config())
         cfg = self.config
         if (
             not 0 < cfg.batch_size <= cfg.capacity

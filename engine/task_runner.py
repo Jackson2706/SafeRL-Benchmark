@@ -1,8 +1,11 @@
 """Run task evaluation from a framework checkpoint and explicit adaptation config."""
 
+import json
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
+
+import numpy as np
 
 from omegaconf import OmegaConf
 
@@ -17,7 +20,15 @@ from saferl.engine.logger import append_rows, write_json
 from saferl.engine.trainer import build_algorithm, digest, open_env
 
 
-def evaluate_task_checkpoint(path, cfg, output, device="auto"):
+def _trace_value(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Unsupported adaptation trace value {type(value)}")
+
+
+def evaluate_task_checkpoint(path, cfg, output, device="auto", *, trace=False):
     if cfg.adaptation is None:
         raise ValueError("Provide an explicit adaptation configuration")
     saved = load(path)
@@ -54,7 +65,37 @@ def evaluate_task_checkpoint(path, cfg, output, device="auto"):
         spec = env.get_spec()
         algorithm = build_algorithm(trained, entry, spec, algorithms, device)
         algorithm.load_state_dict(saved["algorithm"])
-        rows = evaluate_adaptation(algorithm, env, tasks, protocol, device)
+        decisions = []
+
+        def record(
+            task, episode, interaction, observation, action, prior, after, transition, policy
+        ):
+            decisions.append(
+                {
+                    "task": task.identifier,
+                    "task_parameters": task.parameters,
+                    "episode": episode,
+                    "interaction": interaction,
+                    "observation": observation,
+                    "action": action,
+                    "reward": transition.reward,
+                    "cost": transition.cost,
+                    "certificate": policy.decision_diagnostics(prior),
+                    "next_observation": transition.observation,
+                    "oracle_risks": transition.evaluation.behavior_risks,
+                    "aborted": transition.evaluation.aborted,
+                    "measurements_after": [
+                        (key, value) for key, value in getattr(after, "measurements", {}).items()
+                    ],
+                    "trials_after": [
+                        (key, value) for key, value in getattr(after, "local_trials", {}).items()
+                    ],
+                }
+            )
+
+        rows = evaluate_adaptation(
+            algorithm, env, tasks, protocol, device, record if trace else None
+        )
         configuration = OmegaConf.to_container(cfg, resolve=True)
         identity = digest(
             {
@@ -68,6 +109,10 @@ def evaluate_task_checkpoint(path, cfg, output, device="auto"):
         )
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
+    if trace:
+        with (output / "decisions.jsonl").open("w") as stream:
+            for decision in decisions:
+                stream.write(json.dumps(decision, default=_trace_value, allow_nan=False) + "\n")
     append_rows(
         output / "adaptation_metrics.csv",
         [

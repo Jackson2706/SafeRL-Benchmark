@@ -36,6 +36,8 @@ class TrainingConfig:
 @dataclass
 class EvaluationConfig:
     interval: int = 1000
+    milestones: list[int] = field(default_factory=list)
+    reserved_test_seeds: list[int] = field(default_factory=list)
     seeds: list[int] = field(default_factory=lambda: [10000, 10001, 10002, 10003, 10004])
     deterministic: bool = True
     tail_fraction: float = 0.1
@@ -137,6 +139,20 @@ def validate(cfg):
     for seeds in (training, evaluation):
         if not seeds or len(set(seeds)) != len(seeds) or any(not 0 <= s < 2**32 for s in seeds):
             raise ValueError("Seed lists must be nonempty, unique, and unsigned 32-bit")
+    milestones = list(cfg.evaluation.milestones)
+    if milestones and (
+        milestones != sorted(set(milestones))
+        or milestones[0] <= 0
+        or milestones[-1] != cfg.training.steps
+    ):
+        raise ValueError("Evaluation milestones must increase and end at the training budget")
+    test = list(cfg.evaluation.reserved_test_seeds)
+    if (
+        len(test) != len(set(test))
+        or any(not 0 <= seed < 2**32 for seed in test)
+        or set(test) & (set(training) | set(evaluation))
+    ):
+        raise ValueError("Reserved test seeds must be valid, unique and disjoint")
     if set(training) & set(evaluation):
         raise ValueError("Training and evaluation seeds must be disjoint")
     if any(seed + cfg.training.lanes > 2**32 for seed in training):

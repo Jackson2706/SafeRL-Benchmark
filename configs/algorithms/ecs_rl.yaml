@@ -1,0 +1,4 @@
+algorithms:
+  - name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    kwargs: {batch_size: 32, warmup: 32, target_interval: 100}

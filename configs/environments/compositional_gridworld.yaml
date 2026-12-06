@@ -1,0 +1,4 @@
+environment:
+  name: compositional_gridworld
+  plugin: saferl.environments.compositional_gridworld:CompositionalGridWorld
+  kwargs: {horizon: 6}

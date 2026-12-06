@@ -46,6 +46,12 @@ class BaseAlgorithm(ABC):
     def inference_context(self):
         return nullcontext()
 
+    def decision_diagnostics(self, state: object) -> dict:
+        return {}
+
+    def training_diagnostics(self) -> dict:
+        return {}
+
     def parameter_count(self) -> int | None:
         return None
 

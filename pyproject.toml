@@ -10,6 +10,8 @@ dependencies = ["numpy==1.23.5", "torch==2.6.0", "gymnasium==0.28.1", "omegaconf
 
 [project.optional-dependencies]
 environments = ["safety-gymnasium==1.0.0"]
+research = ["scipy==1.11.4"]
+wandb = ["wandb==0.25.0"]
 analysis = ["pandas==2.2.3", "matplotlib==3.9.4", "jinja2==3.1.6"]
 logging = ["tensorboard==2.18.0"]
 dev = ["pytest==8.3.5", "ruff==0.9.10"]
@@ -23,6 +25,7 @@ packages = [
     "saferl", "saferl.algorithms", "saferl.algorithms.off_policy",
     "saferl.algorithms.on_policy", "saferl.algorithms.proposed", "saferl.analysis",
     "saferl.components", "saferl.core", "saferl.engine", "saferl.environments", "saferl.datasets",
+    "saferl.algorithms.proposed.ecs_rl",
 ]
 
 [tool.pytest.ini_options]

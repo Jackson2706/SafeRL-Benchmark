@@ -1,0 +1,5 @@
+include:
+  - zero_shot.yaml
+training: {steps: 200000, seeds: [0, 1, 2, 3, 4], device: auto}
+network: {hidden: [64, 64]}
+evaluation: {interval: 200000}

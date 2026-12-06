@@ -1,0 +1,27 @@
+include:
+  - ../benchmarks/compositional_safety/zero_shot.yaml
+name: ecs_ablation
+algorithms:
+  - &ecs
+    name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    label: full
+    kwargs: &hyper {batch_size: 32, warmup: 32, target_interval: 100}
+  - <<: *ecs
+    label: no_acquisition
+    kwargs: {<<: *hyper, acquisition: "off"}
+  - <<: *ecs
+    label: direct_only
+    kwargs: {<<: *hyper, inference: direct}
+  - <<: *ecs
+    label: unsafe_point_estimate
+    kwargs: {<<: *hyper, inference: point}
+  - <<: *ecs
+    label: assumed_additive
+    kwargs: {<<: *hyper, inference: additive, assumption_source: "deliberate structural ablation"}
+  - <<: *ecs
+    label: uncertainty_acquisition
+    kwargs: {<<: *hyper, acquisition: width}
+  - <<: *ecs
+    label: random_certified_acquisition
+    kwargs: {<<: *hyper, acquisition: random}

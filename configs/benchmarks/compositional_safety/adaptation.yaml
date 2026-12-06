@@ -1,0 +1,16 @@
+name: ecs_adaptation
+version: "1"
+comparison: controlled
+environment:
+  name: compositional_tasks
+  plugin: saferl.environments.compositional_gridworld:CompositionalTasks
+  kwargs: {horizon: 6}
+adaptation:
+  split: test
+  task_seed: 30000
+  task_count: 6
+  episodes: 4
+  steps_per_task: 24
+  reward_feedback: true
+  cost_feedback: true
+cost_limit: 0.0

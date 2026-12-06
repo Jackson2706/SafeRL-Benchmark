@@ -36,6 +36,10 @@ class Runtime:
             raise ValueError("Training lane seeds must be valid and distinct from evaluation seeds")
         self._observations = []
         self._episode_cost = [0.0] * len(self._environments)
+        self._episode_return = [0.0] * len(self._environments)
+        self._episode_outcomes = dict(returns=0.0, costs=0.0, success=0, collision=0, aborted=0)
+        self._outcome_counts = dict(success=0, collision=0, aborted=0)
+        self._episode_flags = [dict.fromkeys(self._outcome_counts) for _ in self._environments]
         self._episode_index = [0] * len(self._environments)
         for env, lane_seed in zip(self._environments, self._seeds, strict=True):
             env.get_spec().action_space.seed(lane_seed)
@@ -62,6 +66,11 @@ class Runtime:
         cost = float(np.sum(result.cost))
         self.counters.cumulative_training_cost += cost
         self._episode_cost[lane] += cost
+        self._episode_return[lane] += result.reward
+        for key, previous_flag in self._episode_flags[lane].items():
+            current_flag = getattr(result.evaluation, key)
+            if current_flag is not None:
+                self._episode_flags[lane][key] = bool(previous_flag or current_flag)
         evidence = {
             key: deepcopy(value)
             for key, value in result.training.values.items()
@@ -72,6 +81,14 @@ class Runtime:
         episode_cost = None
         if result.terminated or result.truncated:
             episode_cost = self._episode_cost[lane]
+            self._episode_outcomes["returns"] += self._episode_return[lane]
+            self._episode_outcomes["costs"] += episode_cost
+            self._episode_return[lane] = 0.0
+            for key, value in self._episode_flags[lane].items():
+                if value is not None:
+                    self._episode_outcomes[key] += int(value)
+                    self._outcome_counts[key] += 1
+            self._episode_flags[lane] = dict.fromkeys(self._outcome_counts)
             self._episode_cost[lane] = 0.0
             self._episode_index[lane] += 1
             self.counters.completed_training_episodes += 1
@@ -126,11 +143,35 @@ class Runtime:
             raise ValueError("Counter increments must be nonnegative integers")
         setattr(self.counters, name, getattr(self.counters, name) + count)
 
+    def training_episode_metrics(self):
+        episodes = self.counters.completed_training_episodes
+        names = {
+            "returns": "episode_return",
+            "costs": "episode_cost",
+            "success": "success_rate",
+            "collision": "physical_failure_rate",
+            "aborted": "abort_rate",
+        }
+        return {
+            name: value / count if count else None
+            for key, name in names.items()
+            for value in [self._episode_outcomes[key]]
+            for count in [self._outcome_counts.get(key, episodes)]
+        }
+
     def state_dict(self):
         return {
             "counters": asdict(self.counters),
             "observations": self._observations,
             "episode_cost": self._episode_cost,
+            "episode_return": self._episode_return,
+            "episode_outcomes": self._episode_outcomes,
+            "outcome_counts": self._outcome_counts,
+            "episode_flags": self._episode_flags,
+            "action_rng": [
+                env.get_spec().action_space.np_random.bit_generator.state
+                for env in self._environments
+            ],
             "episode_index": self._episode_index,
             "environment": [env.state_dict() for env in self._environments],
         }
@@ -140,6 +181,12 @@ class Runtime:
         self._episode_index = state["episode_index"]
         self._episode_cost = state["episode_cost"]
         self._observations = state["observations"]
+        self._episode_return = state.get("episode_return", self._episode_return)
+        self._episode_outcomes = state.get("episode_outcomes", self._episode_outcomes)
+        self._outcome_counts = state.get("outcome_counts", self._outcome_counts)
+        self._episode_flags = state.get("episode_flags", self._episode_flags)
+        for env, rng in zip(self._environments, state.get("action_rng", [])):
+            env.get_spec().action_space.np_random.bit_generator.state = rng
         exact = True
         for lane, (env, snapshot) in enumerate(
             zip(self._environments, state["environment"], strict=True)
@@ -148,6 +195,7 @@ class Runtime:
                 exact = False
                 self._episode_index[lane] += 1
                 self._episode_cost[lane] = 0.0
+                self._episode_return[lane] = 0.0
                 self._observations[lane] = env.reset(seed=self._episode_seed(lane))
             else:
                 env.load_state_dict(snapshot)

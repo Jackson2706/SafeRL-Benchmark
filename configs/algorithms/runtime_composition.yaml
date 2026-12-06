@@ -1,0 +1,10 @@
+algorithms:
+  - name: runtime_composition_ro
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionRO
+    kwargs: {batch_size: 32, warmup: 32, target_interval: 100}
+  - name: runtime_composition_mv
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionMV
+    kwargs: {batch_size: 32, warmup: 32, target_interval: 100}
+  - name: runtime_composition_ps
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionPS
+    kwargs: {batch_size: 32, warmup: 32, target_interval: 100}
