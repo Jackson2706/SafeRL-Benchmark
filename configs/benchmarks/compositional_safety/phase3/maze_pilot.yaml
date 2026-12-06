@@ -1,0 +1,11 @@
+include: [shared.yaml]
+name: ecs_phase3_maze_pilot
+environment:
+  name: compositional_maze
+  plugin: saferl.environments.compositional_maze:CompositionalMaze
+training: {steps: 2000, seeds: [0], lanes: 1, device: cpu}
+evaluation: {milestones: [2000]}
+algorithms:
+  - {name: ecs_rl, plugin: "saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL", kwargs: {acquisition: "off"}}
+  - {name: dqn}
+  - {name: ppo_lag}

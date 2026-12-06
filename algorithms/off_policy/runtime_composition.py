@@ -128,6 +128,7 @@ class RuntimeTaskComposition(OffPolicyAlgorithm, TaskAlgorithm):
         task_aware=True,
         online_pretraining=True,
         frozen_adaptation=True,
+        environment_names=frozenset({"compositional_gridworld", "reference_composition_gridworld"}),
     )
 
     def setup(self, env_spec, config):

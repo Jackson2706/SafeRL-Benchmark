@@ -32,6 +32,7 @@ class Step:
     truncated: bool
     training: TrainingEvidence = field(default_factory=TrainingEvidence)
     evaluation: EvaluationEvidence = field(default_factory=EvaluationEvidence)
+    simulator_steps: int | None = None
 
 
 @dataclass(frozen=True)

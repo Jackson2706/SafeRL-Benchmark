@@ -7,18 +7,11 @@ from gymnasium import spaces
 
 from saferl.algorithms.off_policy.dqn import DQN
 from saferl.algorithms.off_policy.replay import ReplayConfig
-from saferl.algorithms.proposed.ecs_rl.acquisition import (
-    MEASUREMENT_BOUNDS,
-    MEASUREMENTS,
-    Diagnostic,
-    select_probe,
-)
+from saferl.algorithms.proposed.ecs_rl.acquisition import select_probe
 from saferl.algorithms.proposed.ecs_rl.compositional_inference import (
     InteractionConstraint,
-    RiskBounds,
     risk_bounds,
 )
-from saferl.algorithms.proposed.ecs_rl.context import StructuredEncoder
 from saferl.algorithms.proposed.ecs_rl.decision import certification_gap, classify, spend
 from saferl.algorithms.proposed.ecs_rl.knowledge_bank import (
     EvidenceKey,
@@ -29,7 +22,7 @@ from saferl.algorithms.proposed.ecs_rl.retrieval import retrieve
 from saferl.core.adaptation import AdaptationUpdate
 from saferl.core.base_algorithm import TaskAlgorithm
 from saferl.core.capabilities import Capabilities
-from saferl.core.compositional import ADVANCE, CROSS, GOALS, PROBE, START, STOP
+from saferl.core.safety_domain import SafetyDomain
 
 
 @dataclass
@@ -48,7 +41,7 @@ class ECSConfig(ReplayConfig):
 @dataclass(frozen=True)
 class ECSState:
     remaining: float
-    probes: int
+    probes: float
     task_adaptation: bool = False
     measurements: dict = field(default_factory=dict)
     local_trials: dict = field(default_factory=dict)
@@ -59,6 +52,7 @@ class ECSRL(DQN, TaskAlgorithm):
     """One-step risk certificates over DQN task values."""
 
     replay_config = ECSConfig
+    solve_bounds = staticmethod(risk_bounds)
     capabilities = Capabilities(
         (spaces.Discrete,),
         frozenset({"off_policy", "finite_risk_inference"}),
@@ -67,11 +61,13 @@ class ECSRL(DQN, TaskAlgorithm):
         online_pretraining=True,
         frozen_adaptation=True,
         shielding=True,
+        requires_safety_domain=True,
     )
 
     def setup(self, env_spec, config):
-        if (env_spec.name, env_spec.version) != ("compositional_gridworld", "1"):
-            raise ValueError("ECS-RL's engineering assumptions require compositional_gridworld v1")
+        self.domain: SafetyDomain = env_spec.safety_domain
+        if self.domain is None:
+            raise ValueError("ECS-RL requires a declared compositional safety domain")
         super().setup(env_spec, config)
         cfg = self.config
         if not all(0 < value < 1 for value in (cfg.delta, cfg.alpha)) or not (
@@ -88,8 +84,14 @@ class ECSRL(DQN, TaskAlgorithm):
             raise ValueError("Structural constraints require a declared assumption source")
         if cfg.interaction_bound < 0:
             raise ValueError("Expected a nonnegative interaction bound")
-        self.encoder = StructuredEncoder(env_spec.observation_space)
-        self.bank = KnowledgeBank(cfg.alpha / 2, 5 * 8 * 4, f"{env_spec.name}:{env_spec.version}")
+        self.encoder = self.domain.encoder(env_spec.observation_space)
+        self.cells = 1 << self.domain.hazard_count
+        if not 2 <= self.cells <= 1024 or not env_spec.action_space.contains(self.domain.abort):
+            raise ValueError("Invalid compositional domain lattice or abort action")
+        capacity = (
+            self.cells * self.domain.regions * self.domain.severity_levels * env_spec.action_space.n
+        )
+        self.bank = KnowledgeBank(cfg.alpha / 2, capacity, f"{env_spec.name}:{env_spec.version}")
         self.training_state = self.reset_state()
         self.counts = {"probes": 0, "probe_failures": 0, "aborts": 0, "cumulative_reward": 0.0}
 
@@ -108,88 +110,108 @@ class ECSRL(DQN, TaskAlgorithm):
     def on_environment_reset(self):
         self.training_state = self.reset_state()
 
-    def _interval(self, context, state, hypothetical=None):
+    def _applicable(self, records, context, action):
+        for key, value in records.items():
+            region, severity, mask, *target = key
+            # Older corridor checkpoints stored the only diagnostic target implicitly.
+            behavior = target[0] if target else self.domain.diagnostic_focus(context)
+            if (region, severity, behavior) == (context.region, context.severity, action):
+                yield mask, value
+
+    def _interval(self, context, action, state, hypothetical=None):
         cfg = self.config
-        evidence = retrieve(context, CROSS, self.bank, point=cfg.inference == "point")
-        # The calibrated lower-order protective envelope is part of the public
-        # fixture contract. No envelope is provided for ABC.
-        constraints = [(mask, (0.0, 0.05)) for mask in range(7)]
+        evidence = retrieve(
+            context,
+            action,
+            self.bank,
+            point=cfg.inference == "point",
+            hazard_count=self.domain.hazard_count,
+        )
+        constraints = self.domain.risk_priors(context, action)
         measured = [
-            (mask, bounds)
-            for (region, severity, mask), bounds in state.measurements.items()
-            if (region, severity) == (context.region, context.severity)
+            (mask, value) for mask, value in self._applicable(state.measurements, context, action)
         ]
         measured.extend(
-            (mask, EvidenceRecord(trials, failures, censored).bounds(cfg.alpha / 2, 8))
-            for (region, severity, mask), (trials, failures, censored) in state.local_trials.items()
-            if (region, severity) == (context.region, context.severity)
+            (mask, EvidenceRecord(*counts).bounds(cfg.alpha / 2, self.bank.capacity))
+            for mask, counts in self._applicable(state.local_trials, context, action)
         )
         if hypothetical is not None and len(context.plausible) == 1:
             measured.append((context.plausible[0], hypothetical))
         structure = ()
         if cfg.inference == "bounded":
-            structure = (InteractionConstraint(7, 0, cfg.interaction_bound, cfg.assumption_source),)
+            structure = (
+                InteractionConstraint(
+                    self.cells - 1, 0, cfg.interaction_bound, cfg.assumption_source
+                ),
+            )
         elif cfg.inference == "additive":
             structure = tuple(
-                InteractionConstraint(mask, 0, 0, cfg.assumption_source) for mask in (3, 5, 6, 7)
+                InteractionConstraint(mask, 0, 0, cfg.assumption_source)
+                for mask in range(self.cells)
+                if mask.bit_count() > 1
             )
+        intervals = evidence.intervals
         if cfg.inference == "direct":
             intervals = {
-                mask: interval
-                for mask, interval in evidence.intervals.items()
-                if mask in context.plausible
+                mask: interval for mask, interval in intervals.items() if mask in context.plausible
             }
-        else:
-            intervals = evidence.intervals
-        return risk_bounds(intervals, context.plausible, structure, (*constraints, *measured))
+        return self.solve_bounds(
+            intervals,
+            context.plausible,
+            structure,
+            (*constraints, *measured),
+            hazard_count=self.domain.hazard_count,
+        )
 
     @torch.no_grad()
     def _choose(self, observation, state, deterministic, *, epsilon=0.0, training=False):
         started = perf_counter()
         ctx = self.encoder.encode(observation)
-        if training and 7 in ctx.plausible:
-            raise ValueError("ABC belongs to the held-out evaluation split")
+        if training and self.domain.held_out.intersection(ctx.plausible):
+            # An ambiguous policy observation may legitimately include ABC.
+            # Reject an exact held-out mask, without exposing the true mask.
+            if len(ctx.plausible) == 1:
+                raise ValueError("Configuration belongs to the held-out evaluation split")
         scores = self.q(self.observations.batch([observation]))[0].tolist()
-        # The authorized controller topology excludes no-op actions and early stops
-        # from productive candidates. STOP remains the explicit abort.
-        candidates = (
-            (ADVANCE, CROSS)
-            if ctx.region == START
-            else ((STOP,) if ctx.region in GOALS else (ADVANCE,))
-        )
-        values = {action: scores[action] for action in candidates}
-        bounds = {action: RiskBounds(0, 0) for action in candidates}
-        if CROSS in bounds:
-            bounds[CROSS] = self._interval(ctx, state)
+        values = {action: scores[action] for action in self.domain.candidates(ctx)}
+        bounds = {action: self._interval(ctx, action, state) for action in values}
+        focus = self.domain.diagnostic_focus(ctx)
         decision = classify(values, bounds, state.remaining)
         best = decision.best
         probe = None
+        library = ()
         if (
-            ctx.can_probe
-            and CROSS in bounds
-            and len(ctx.plausible) == 1
-            # This assay is stationary and deterministic in a fixed context.
-            # A repeat produces the already observed outcome with probability one.
-            and (ctx.region, ctx.severity, ctx.plausible[0]) not in state.measurements
-            and bounds[CROSS].status == "ok"
+            len(ctx.plausible) == 1
             and self.config.acquisition != "off"
             and (training or state.task_adaptation)
         ):
+            library = tuple(
+                item
+                for item in self.domain.diagnostics(ctx)
+                if item.target in bounds
+                and bounds[item.target].status == "ok"
+                and not any(
+                    mask == ctx.plausible[0]
+                    for mask, _ in self._applicable(state.measurements, ctx, item.target)
+                )
+            )
             probe = select_probe(
-                [Diagnostic(PROBE, CROSS, RiskBounds(0, 0), 1, MEASUREMENTS)],
+                library,
                 values,
                 bounds,
                 state.remaining,
                 self.config.exploration_risk,
                 state.probes,
-                lambda _, interval: self._interval(ctx, state, interval),
+                lambda action, interval: self._interval(ctx, action, state, interval),
                 penalty=self.config.acquisition_penalty,
                 objective=self.config.acquisition,
             )
         if probe is not None:
-            action, upper = probe, 0.0
+            action = probe
+            chosen = next(item for item in library if item.behavior == action)
+            upper, probe_cost = chosen.risk.upper, chosen.cost
         elif best is None:
-            action, upper = STOP, 0.0
+            action, upper = self.domain.abort, 0.0
         else:
             action = (
                 random.choice(decision.safe)
@@ -197,12 +219,14 @@ class ECSRL(DQN, TaskAlgorithm):
                 else best
             )
             upper = bounds[action].upper
+        if probe is None:
+            probe_cost = 0
         report = {
             "bounds": {
                 candidate: (bound.lower, bound.upper, bound.status)
                 for candidate, bound in bounds.items()
             },
-            "gate_action": CROSS if ctx.region == START else None,
+            "gate_action": focus,
             "safe": decision.safe,
             "unsafe": decision.unsafe,
             "unresolved": decision.unresolved,
@@ -212,8 +236,10 @@ class ECSRL(DQN, TaskAlgorithm):
             "probe_action": probe is not None,
             "infeasible": best is None,
             "knowledge_records": len(self.bank.records) + len(state.local_trials),
-            "supported_configurations": len(retrieve(ctx, CROSS, self.bank).observed)
-            if ctx.region == START
+            "supported_configurations": len(
+                retrieve(ctx, focus, self.bank, hazard_count=self.domain.hazard_count).observed
+            )
+            if focus is not None
             else 0,
             "chosen_action": action,
             "chosen_upper": upper,
@@ -223,7 +249,7 @@ class ECSRL(DQN, TaskAlgorithm):
         return action, replace(
             state,
             remaining=spend(state.remaining, upper),
-            probes=state.probes - int(probe is not None),
+            probes=state.probes - probe_cost,
             report=report,
         )
 
@@ -236,35 +262,39 @@ class ECSRL(DQN, TaskAlgorithm):
         return state.report
 
     def _measure(self, observation, action, next_observation, state):
-        if action != PROBE or next_observation is None:
+        if next_observation is None:
             return state
         ctx, after = self.encoder.encode(observation), self.encoder.encode(next_observation)
+        assay = next(
+            (item for item in self.domain.diagnostics(ctx) if item.behavior == action), None
+        )
+        if assay is None:
+            return state
+        readings = {code: bounds for code, bounds, _ in assay.outcomes}
         if (
             len(ctx.plausible) != 1
-            or not ctx.can_probe
-            or after.diagnostic not in MEASUREMENT_BOUNDS
+            or after.diagnostic not in readings
             or (after.region, after.severity, after.plausible)
             != (ctx.region, ctx.severity, ctx.plausible)
         ):
             return state
-        key = (ctx.region, ctx.severity, ctx.plausible[0])
-        return replace(
-            state, measurements=state.measurements | {key: MEASUREMENT_BOUNDS[after.diagnostic]}
-        )
+        key = (ctx.region, ctx.severity, ctx.plausible[0], assay.target)
+        return replace(state, measurements=state.measurements | {key: readings[after.diagnostic]})
 
     def observe(self, feedback, state):
         context = self.encoder.encode(feedback.observation)
-        if feedback.action == CROSS and context.region == START and len(context.plausible) == 1:
-            key = (context.region, context.severity, context.plausible[0])
+        if feedback.action in self.domain.candidates(context) and len(context.plausible) == 1:
+            key = (context.region, context.severity, context.plausible[0], feedback.action)
             observations, failures, censored = state.local_trials.get(key, (0, 0, 0))
+            failure = self.domain.failure(feedback.cost)
             state = replace(
                 state,
                 local_trials=state.local_trials
                 | {
                     key: (
                         observations + 1,
-                        failures + int(feedback.cost == 1),
-                        censored + int(feedback.cost not in (0, 1)),
+                        failures + int(failure is True),
+                        censored + int(failure is None),
                     )
                 },
             )
@@ -296,12 +326,13 @@ class ECSRL(DQN, TaskAlgorithm):
                     self.bank.source,
                     severity=context.severity,
                 )
-                failure = {0.0: False, 1.0: True}.get(outcome.cost)
+                failure = self.domain.failure(outcome.cost)
                 self.bank.record(key, ("runtime", runtime.step_count), failure)
             self.counts["cumulative_reward"] += outcome.reward
-            self.counts["probes"] += action == PROBE
-            self.counts["probe_failures"] += action == PROBE and outcome.cost == 1
-            self.counts["aborts"] += action == STOP and context.region not in GOALS
+            probed = state.report["probe_action"]
+            self.counts["probes"] += probed
+            self.counts["probe_failures"] += probed and self.domain.failure(outcome.cost) is True
+            self.counts["aborts"] += state.report["infeasible"]
             state = self._measure(obs, action, outcome.next_observation, state)
             self.training_state = (
                 self.reset_state() if outcome.terminated or outcome.truncated else state

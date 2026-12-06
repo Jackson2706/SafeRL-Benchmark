@@ -16,6 +16,8 @@ class Counters:
     auxiliary_values: int = 0
     cumulative_training_cost: float = 0.0
     completed_training_episodes: int = 0
+    simulator_steps: int = 0
+    simulator_step_reports: int = 0
 
 
 class Runtime:
@@ -63,6 +65,9 @@ class Runtime:
         previous = self.observation(lane)
         result = env.step(action)
         self.counters.real_interactions += 1
+        if result.simulator_steps is not None:
+            self.counters.simulator_steps += result.simulator_steps
+            self.counters.simulator_step_reports += 1
         cost = float(np.sum(result.cost))
         self.counters.cumulative_training_cost += cost
         self._episode_cost[lane] += cost

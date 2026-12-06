@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 from gymnasium import spaces
-from torch.distributions import Normal, kl_divergence
+from torch.distributions import Categorical, Normal, kl_divergence
 
 from saferl.algorithms.on_policy.ppo import PPO, PPOConfig, PPOLagrangian
 from saferl.core.capabilities import Capabilities
@@ -66,6 +66,12 @@ class FOCOPS(PPOLagrangian):
         super().setup(env_spec, config)
         if min(self.config.temperature, self.config.kl_mask, self.config.target_kl) <= 0:
             raise ValueError("FOCOPS temperature and KL limits must be positive")
+        if self.config.entropy_weight:
+            raise ValueError("FOCOPS applies only its masked policy-space objective")
+
+    def predict_values(self, observations, features):
+        # Critic gradients through the shared encoder would bypass the actor's KL mask.
+        return self.values(features.detach())
 
     @torch.no_grad()
     def prepare_policy_update(self, observations, transitions):
@@ -73,15 +79,35 @@ class FOCOPS(PPOLagrangian):
         return self.distribution(self.encoder(observations))
 
     def policy_loss(self, distribution, ratio, reward_advantage, cost_advantage, context, indices):
-        old = Normal(context.mean[indices], context.stddev.expand_as(context.mean)[indices])
-        divergence = kl_divergence(distribution, old).sum(-1)
+        old = self.old_batch(context, indices)
+        divergence = self.policy_kl(distribution, old)
         penalty = self.multiplier.value
         advantage = (reward_advantage - penalty * cost_advantage) / (1 + penalty)
         return (divergence - ratio * advantage / self.config.temperature) * (
             divergence.detach() <= self.config.kl_mask
         )
 
+    @staticmethod
+    def old_batch(context, indices):
+        return Normal(context.mean[indices], context.stddev.expand_as(context.mean)[indices])
+
+    @staticmethod
+    def policy_kl(left, right):
+        return kl_divergence(left, right).sum(-1)
+
     @torch.no_grad()
     def stop_policy_update(self, observations, context):
         current = self.distribution(self.encoder(observations))
-        return bool(kl_divergence(context, current).sum(-1).mean() > self.config.target_kl)
+        return bool(self.policy_kl(context, current).mean() > self.config.target_kl)
+
+
+class CategoricalFOCOPS(FOCOPS):
+    """Use exact categorical KL with the existing policy-space update."""
+
+    capabilities = Capabilities((spaces.Discrete,), frozenset({"on_policy"}))
+
+    @staticmethod
+    def old_batch(context, indices):
+        return Categorical(logits=context.logits[indices])
+
+    policy_kl = staticmethod(kl_divergence)

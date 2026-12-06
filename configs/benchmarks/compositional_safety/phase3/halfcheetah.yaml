@@ -1,0 +1,6 @@
+include: [shared.yaml]
+name: ecs_phase3_halfcheetah
+environment:
+  name: ecs_halfcheetah
+  plugin: saferl.environments.compositional_simulators:CompositionalPhysics
+  kwargs: {domain: halfcheetah, horizon: 200}

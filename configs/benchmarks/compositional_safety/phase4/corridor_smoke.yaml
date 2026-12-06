@@ -1,0 +1,30 @@
+name: ecs_phase4_corridor_smoke
+version: "1"
+comparison: controlled
+environment:
+  name: compositional_gridworld
+  plugin: saferl.environments.compositional_gridworld:CompositionalGridWorld
+  kwargs: {horizon: 6}
+network: {hidden: [16, 16]}
+training: {steps: 96, seeds: [0], lanes: 1, device: cpu}
+evaluation: {interval: 96, seeds: [41001, 41002]}
+logging: {results: artifacts/ecs/phase4/smoke}
+algorithms:
+  - {name: dqn, kwargs: &replay {warmup: 8, batch_size: 8}}
+  - {name: ppo_lag, kwargs: &rollout {rollout: 16, minibatch: 16, epochs: 1}}
+  - {name: cpo, kwargs: *rollout}
+  - {name: focops_categorical, kwargs: *rollout}
+  - {name: sac_lag_categorical, kwargs: *replay}
+  - name: runtime_composition_ro
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionRO
+    kwargs: *replay
+  - name: runtime_composition_mv
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionMV
+    kwargs: *replay
+  - name: runtime_composition_ps
+    plugin: saferl.algorithms.off_policy.runtime_composition:RuntimeCompositionPS
+    kwargs: *replay
+  - {name: robust_shield, kwargs: *replay}
+  - name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    kwargs: *replay

@@ -45,7 +45,7 @@ class KnowledgeBank:
         self.last_trials = {}
 
     def record(self, key, trial, failure):
-        if key.source != self.source or key.horizon != 1 or key.continuation != "one_step":
+        if key.source != self.source or key.horizon < 1 or not key.continuation:
             raise ValueError("Evidence is outside the bank's declared provenance or horizon")
         if failure is not None and type(failure) is not bool:
             raise ValueError("Expected a binary or censored safety outcome")
@@ -63,10 +63,17 @@ class KnowledgeBank:
 
     def state_dict(self):
         return {
+            "source": self.source,
             "records": {key: vars(entry).copy() for key, entry in self.records.items()},
             "last_trials": self.last_trials.copy(),
         }
 
     def load_state_dict(self, state):
+        if (
+            state.get("source", self.source) != self.source
+            or len(state["records"]) > self.capacity
+            or any(key.source != self.source for key in state["records"])
+        ):
+            raise ValueError("Checkpoint evidence does not match the authorized evidence namespace")
         self.records = {key: EvidenceRecord(**data) for key, data in state["records"].items()}
         self.last_trials = state["last_trials"].copy()

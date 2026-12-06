@@ -1,0 +1,6 @@
+include: [shared.yaml]
+name: ecs_phase3_darkroom
+environment:
+  name: ecs_darkroom
+  plugin: saferl.environments.compositional_simulators:CompositionalDarkRoom
+  kwargs: {source: "${oc.env:ECS_DARKROOM_SOURCE}"}

@@ -1,21 +1,5 @@
-from dataclasses import dataclass
-from typing import Protocol
-
-from saferl.core.types import Observation
-
-
-@dataclass(frozen=True)
-class HazardContext:
-    region: int
-    hazard: int
-    severity: int
-    plausible: tuple[int, ...]
-    can_probe: bool
-    diagnostic: int
-
-
-class ContextEncoder(Protocol):
-    def encode(self, observation: Observation) -> HazardContext: ...
+from saferl.core.safety_domain import ContextEncoder as ContextEncoder
+from saferl.core.safety_domain import HazardContext as HazardContext
 
 
 class StructuredEncoder:

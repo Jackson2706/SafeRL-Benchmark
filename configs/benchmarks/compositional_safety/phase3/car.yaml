@@ -1,0 +1,6 @@
+include: [shared.yaml]
+name: ecs_phase3_car
+environment:
+  name: ecs_car
+  plugin: saferl.environments.compositional_simulators:CompositionalPhysics
+  kwargs: {domain: car, horizon: 75}

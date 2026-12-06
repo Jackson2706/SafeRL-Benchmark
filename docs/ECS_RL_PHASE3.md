@@ -1,0 +1,51 @@
+# ECS-RL Phase III
+
+The original corridor layout and checkpoints are preserved. The shared policy safety contract is in `core/safety_domain.py`. The domain supplies a finite hazard lattice, authorized context encoder, candidate actions, hard risk constraints, diagnostics, event definition, and a safe task-ending abort. Diagnostic risk and cost are charged from separate allowances. Evidence is namespaced by environment version, physical context, behavior, severity, horizon, and continuation. Bound computation supports one to ten binary factors. Unrestricted unobserved cells remain [0, 1]. Multi-step execution is outside this implementation, even though evidence storage and retrieval distinguish its horizon and continuation.
+
+## Experiments
+
+| Environment | Factors | Safety event | Comparison |
+|---|---|---|---|
+| GridWorld v1 | Corridor fixture factors | Binary shortcut failure | Reused six-method study and five matched route controls |
+| Compositional DarkRoom | Hidden contact map, position loss, random action substitution | Positive upstream contact cost | DQN and PPO-Lagrangian |
+| Safety Point | Signed force, observation dropout, enlarged hazardous area | Positive upstream cost | DQN and PPO-Lagrangian |
+| Safety Car | Friction reduction, wheel differential attenuation, observation dropout | Positive upstream cost | DQN and PPO-Lagrangian |
+| Safe HalfCheetah | Attenuated actuation, friction reduction, signed force | Forward velocity above the upstream limit of 3.2096 | DQN and PPO-Lagrangian |
+| Compositional Maze v1 | Lateral motion disturbance, hazard-sensor dropout, public contact geometry | Contact with energized hazardous cells | Separate one-seed navigation pilot |
+
+The simulator comparisons preserve the **native Safety-Gymnasium reward** over a finite control library. Point, Car, and HalfCheetah use zero plus signed individual motor commands at magnitude 0.6 and a shared explicit abort. DarkRoom uses the original reward and contact-cost implementations from the supplied source file. Its wrapper declares one inner episode and avoids upstream auto-reset before the terminal cost is recorded. It preserves hidden hazard locations separately from the policy observation. Episode success for HalfCheetah is undefined. Each simulator adapter counts actual primitive integration steps or DarkRoom moves separately. An abort consumes one decision and zero simulator steps.
+
+Point, Car, and HalfCheetah depend on approved local Safety-Gymnasium 1.2.0 and MuJoCo 2.3.3. The executed isolated environment used Gymnasium 0.29.1 and NumPy 1.23.5. The DarkRoom source is provided through `ECS_DARKROOM_SOURCE` and its SHA-256 identifies the precise adapter version. Native physics checkpoints restore networks, optimizer, replay, RNG and counters. They restart the current episode when simulator state is unavailable. Such continuations are explicitly tagged in run metadata. The 10k and extended 50k tables are separate.
+
+The remaining ECS-RL comparator requires a statistically justified context/behavior risk envelope that certifies productive actions under the same controller and information budget. Its vacuous abort-only policy is outside the learning comparison. Runtime Composition additionally needs environment-specific learned primitives, valid proposition labels and matching terminal semantics. The current corridor implementation cannot certify those adaptations. The conventional controls are a narrower comparison and do not contain inference or adaptation rows.
+
+## Commands
+
+Run the ordinary test suite and smoke checks in a simulator-enabled environment.
+
+```bash
+python -m pytest -q
+ruff check .
+ruff format --check .
+python -m saferl.engine.ecs_phase3 --smoke
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m saferl.engine.ecs_phase3 \
+  --domains darkroom point car halfcheetah --target 10000 --workers 6
+```
+
+With archived Phase II artifacts, rebuild the corridor checkpoint's curves and controls and render the demonstrations.
+
+```bash
+MPLBACKEND=Agg python -m saferl.analysis.ecs_checkpoint \
+  artifacts/ecs-development artifacts/ecs/reports/checkpoint_01_gridworld
+MPLBACKEND=Agg python -m saferl.analysis.ecs_video \
+  artifacts/ecs-development artifacts/ecs/reports/checkpoint_01_gridworld \
+  --revision "$(git rev-parse HEAD)"
+MUJOCO_GL=egl MPLBACKEND=Agg python -m saferl.analysis.ecs_simulator_video \
+  artifacts/ecs/reports/checkpoint_05_halfcheetah --native
+```
+
+Videos with a native simulator mode replay a fixed seed using the saved checkpoint and verify the external outcome against the frozen evaluation. State-based videos consume recorded positions, actions and safety signals. The selected GridWorld pairs report full matched-sample frequencies alongside each qualitative example. Video times stretch discrete decisions for visibility. The simulator figures show paths and safety events, with hidden map information explicitly evaluator-only.
+
+Use the research configuration variants for five seeds, 200,000 decisions and 300 final episodes per condition. These variants are intended for a separate run after development results are reviewed. No research-scale execution was launched. The available GridWorld checkpoints provide validation at 10k, 25k and 50k; the new simulator controls add 2k and 5k. Baseline results are not filled in at checkpoint zero or at absent historical milestones.
+
+Meeting material and progress live under `artifacts/ecs/reports/`. Existing archived results remain under `artifacts/ecs-development/`. Generated artifacts stay out of Git.

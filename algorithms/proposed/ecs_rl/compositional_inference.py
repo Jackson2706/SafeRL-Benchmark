@@ -2,15 +2,7 @@ from dataclasses import dataclass
 from math import isfinite
 
 
-@dataclass(frozen=True)
-class RiskBounds:
-    lower: float
-    upper: float
-    status: str = "ok"
-
-    def __post_init__(self):
-        if not 0 <= self.lower <= self.upper <= 1:
-            raise ValueError("Risk bounds must be ordered probabilities")
+from saferl.core.safety_domain import RiskBounds as RiskBounds
 
 
 @dataclass(frozen=True)
@@ -22,27 +14,32 @@ class InteractionConstraint:
 
     def __post_init__(self):
         if (
-            not 0 <= self.mask < 8
+            self.mask < 0
             or not self.source
             or not (isfinite(self.lower) and isfinite(self.upper) and self.lower <= self.upper)
         ):
             raise ValueError("Invalid interaction assumption or missing source")
 
 
-def mobius_row(mask):
+def mobius_row(mask, cells=8):
     return [
         (-1) ** (mask.bit_count() - index.bit_count()) if index & mask == index else 0
-        for index in range(8)
+        for index in range(cells)
     ]
 
 
-def risk_bounds(intervals, targets, structure=(), diagnostics=(), *, tolerance=1e-7):
+def risk_bounds(
+    intervals, targets, structure=(), diagnostics=(), *, tolerance=1e-7, hazard_count=3
+):
     """Optimize cell probabilities; apply optional linear Möbius inequalities."""
-    if not 0 <= tolerance < 1 or not targets or any(not 0 <= mask < 8 for mask in targets):
+    if type(hazard_count) is not int or not 1 <= hazard_count <= 10:
+        raise ValueError("Dense hazard lattice requires one to ten factors")
+    cells = 1 << hazard_count
+    if not 0 <= tolerance < 1 or not targets or any(not 0 <= mask < cells for mask in targets):
         raise ValueError("Invalid LP domain or tolerance")
-    bounds = [(0.0, 1.0)] * 8
+    bounds = [(0.0, 1.0)] * cells
     for mask, (lower, upper) in (*intervals.items(), *diagnostics):
-        if not 0 <= mask < 8 or not 0 <= lower <= upper <= 1:
+        if not 0 <= mask < cells or not 0 <= lower <= upper <= 1:
             raise ValueError("Invalid evidence risk cell")
         a, b = bounds[mask]
         bounds[mask] = max(a, lower), min(b, upper)
@@ -62,12 +59,15 @@ def risk_bounds(intervals, targets, structure=(), diagnostics=(), *, tolerance=1
 
     matrix, rhs = [], []
     for constraint in structure:
-        row = np.array(mobius_row(constraint.mask))
+        if constraint.mask >= cells:
+            raise ValueError("Structural constraint outside the hazard lattice")
+        row = np.array(mobius_row(constraint.mask, cells))
         matrix.extend((row, -row))
         rhs.extend((constraint.upper, -constraint.lower))
     lower, upper = 1.0, 0.0
     for mask in targets:
-        objective = np.eye(8)[mask]
+        objective = np.zeros(cells)
+        objective[mask] = 1.0
         for sign in (1, -1):
             try:
                 solved = linprog(

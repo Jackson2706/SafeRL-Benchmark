@@ -25,6 +25,9 @@ class Capabilities:
     budget_conditioning: bool = False
     sequence_learning: bool = False
     shielding: bool = False
+    requires_discrete_observation: bool = False
+    requires_safety_domain: bool = False
+    environment_names: frozenset[str] = frozenset()
 
     def validate(self, spec: EnvironmentSpec, evidence: tuple[str, ...], lanes: int = 1) -> None:
         if not isinstance(spec.action_space, self.actions):
@@ -36,6 +39,16 @@ class Capabilities:
                 np.isfinite(space.low) & np.isfinite(space.high) & (space.high > space.low)
             ):
                 raise ValueError("Continuous actions require finite, nondegenerate floating bounds")
+        if self.environment_names and spec.name not in self.environment_names:
+            raise ValueError(
+                f"{spec.name} has no validated task primitive semantics for this algorithm"
+            )
+        if self.requires_safety_domain and spec.safety_domain is None:
+            raise ValueError(f"{spec.name} has no authorized compositional safety domain")
+        if self.requires_discrete_observation and not isinstance(
+            spec.observation_space, spaces.Discrete
+        ):
+            raise ValueError(f"{spec.name} has no declared discrete Markov state")
         if self.requires_flattenable_observation and not spec.observation_space.is_np_flattenable:
             raise ValueError("This algorithm requires a flattenable observation space")
         if spec.cost_dimensions not in self.cost_dimensions:

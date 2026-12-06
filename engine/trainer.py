@@ -366,6 +366,9 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
                             if value is not None:
                                 writer.add_scalar(f"{name}/{key}", value, target)
                 counters = asdict(runtime.counters)
+                if not counters["simulator_step_reports"]:
+                    counters.pop("simulator_steps")
+                    counters.pop("simulator_step_reports")
                 counters.update(runtime.training_episode_metrics())
                 append_rows(
                     run_dir / "train_metrics.csv",

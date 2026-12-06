@@ -97,3 +97,5 @@ saferl benchmark --config configs/benchmarks/compositional_safety/suite.yaml --d
 See [ECS-RL method](docs/ECS_RL_METHOD.md) and [experiment commands](docs/ECS_RL_EXPERIMENTS.md).
 
 The [Phase II development protocol](docs/ECS_RL_DEVELOPMENT.md) runs staged checkpoints on three seeds, reserves a separate final test manifest, and exports the study figures and optional W&B records.
+
+The [Phase IV baseline inventory](docs/BASELINE_IMPLEMENTATIONS.md) lists registry identifiers and the implementation smoke protocol. See the [fidelity checks](docs/BASELINE_FIDELITY.md) and [environment compatibility matrix](docs/ENVIRONMENT_COMPATIBILITY.md) before configuring a research comparison.

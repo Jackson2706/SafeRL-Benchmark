@@ -102,3 +102,89 @@ class SAC(OffPolicyAlgorithm):
 
 class SACLagrangian(SAC):
     constrained = True
+
+
+def categorical_values(logits, reward, cost, alpha):
+    """Soft reward and separate expected cost over the discrete action set."""
+    log_prob = logits.log_softmax(-1)
+    probabilities = log_prob.exp()
+    return (probabilities * (reward - alpha * log_prob)).sum(-1), (probabilities * cost).sum(-1)
+
+
+class CategoricalSACLagrangian(OffPolicyAlgorithm):
+    """Finite-action SAC with exact categorical expectations and an episode-cost dual."""
+
+    capabilities = Capabilities((spaces.Discrete,), frozenset({"off_policy"}))
+    constrained = True
+
+    def setup(self, env_spec, config):
+        super().setup(env_spec, config)
+        cfg = self.config
+        dims = self.observations.size, self.actions.size, cfg.hidden
+        self.actor = self.module("actor", mlp(*dims))
+        self.optimizers["actor"] = torch.optim.Adam(self.actor.parameters(), lr=cfg.lr)
+        for name in ("reward", "cost"):
+            critic = self.module(name, nn.ModuleList([mlp(*dims), mlp(*dims)]))
+            target = self.module(f"{name}_target", deepcopy(critic).requires_grad_(False))
+            self.optimizers[name] = torch.optim.Adam(critic.parameters(), lr=cfg.lr)
+            setattr(self, name, critic)
+            setattr(self, f"{name}_target", target)
+        self.temperature = self.module(
+            "temperature", Temperature(cfg.entropy_alpha, cfg.tune_entropy)
+        )
+        if cfg.tune_entropy:
+            self.optimizers["temperature"] = torch.optim.Adam(
+                self.temperature.parameters(), lr=cfg.lr
+            )
+
+    @torch.no_grad()
+    def act(self, observation, state, deterministic):
+        logits = self.actor(self.observations.batch([observation]))[0]
+        if deterministic:
+            return int(logits.argmax()), None
+        return int(torch.distributions.Categorical(logits=logits).sample()), None
+
+    def update(self, runtime, batch, step):
+        cfg = self.config
+        alpha = self.temperature.log_alpha.detach().exp()
+        with torch.no_grad():
+            reward = torch.minimum(*(net(batch.next_observation) for net in self.reward_target))
+            cost = torch.maximum(*(net(batch.next_observation) for net in self.cost_target))
+            next_reward, next_cost = categorical_values(
+                self.actor(batch.next_observation), reward, cost, alpha
+            )
+            targets = (
+                batch.reward + cfg.gamma * batch.continuation * next_reward,
+                batch.cost + cfg.cost_gamma * batch.continuation * next_cost,
+            )
+        for name, target in zip(("reward", "cost"), targets, strict=True):
+            critic = getattr(self, name)
+            loss = sum(
+                F.mse_loss(
+                    net(batch.observation)
+                    .gather(-1, batch.action.long().reshape(-1, 1))
+                    .squeeze(-1),
+                    target,
+                )
+                for net in critic
+            )
+            self.step_optimizer(name, loss, runtime)
+        logits = self.actor(batch.observation)
+        penalty = self.multiplier.value
+        with torch.no_grad():
+            reward = torch.minimum(*(net(batch.observation) for net in self.reward))
+            cost = torch.maximum(*(net(batch.observation) for net in self.cost))
+        value, expected_cost = categorical_values(logits, reward / (1 + penalty), cost, alpha)
+        self.step_optimizer(
+            "actor", (-value + penalty * expected_cost / (1 + penalty)).mean(), runtime
+        )
+        if cfg.tune_entropy:
+            entropy = torch.distributions.Categorical(logits=logits.detach()).entropy()
+            target_entropy = 0.98 * torch.tensor(float(self.actions.size)).log().item()
+            self.step_optimizer(
+                "temperature",
+                (self.temperature.log_alpha * (entropy - target_entropy)).mean(),
+                runtime,
+            )
+        update_target(self.reward_target, self.reward, cfg.tau)
+        update_target(self.cost_target, self.cost, cfg.tau)

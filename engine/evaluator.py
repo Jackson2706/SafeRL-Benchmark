@@ -44,6 +44,8 @@ def evaluate(
                 cost = np.zeros(environment.get_spec().cost_dimensions)
                 success, collision = [], []
                 timings = []
+                sim_count = 0
+                sim_reported = 0
                 diagnostics = DecisionMetrics()
                 for step in range(1, environment.get_spec().horizon + 1):
                     sync()
@@ -57,6 +59,9 @@ def evaluate(
                     )
                     if trace is not None:
                         trace(seed, step, observation, action, state, result)
+                    if result.simulator_steps is not None:
+                        sim_reported += 1
+                        sim_count += result.simulator_steps
                     reward += result.reward
                     cost += np.asarray(result.cost).reshape(cost.shape)
                     if result.evaluation.success is not None:
@@ -80,6 +85,7 @@ def evaluate(
                         "success": int(any(success)) if success else None,
                         "collision": int(any(collision)) if collision else None,
                         "length": step,
+                        **({"simulator_steps": sim_count} if sim_reported == step else {}),
                         "inference_ms": float(np.mean(timings)),
                         **diagnostics.metrics(),
                     }

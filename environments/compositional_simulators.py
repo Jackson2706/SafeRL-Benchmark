@@ -1,0 +1,306 @@
+"""Versioned compositional studies over DarkRoom and Safety-Gymnasium simulators."""
+
+from dataclasses import replace
+from hashlib import sha256
+
+import numpy as np
+from gymnasium import spaces
+
+from saferl.core.base_environment import BaseSafetyEnv
+from saferl.core.specifications import EnvironmentSpec
+from saferl.core.types import EvaluationEvidence, Step
+from saferl.environments.adapters import SafetyGymnasiumEnv
+from saferl.environments.safe_darkroom import load_darkroom_source
+
+
+class HazardSchedule:
+    def __init__(self, hazards):
+        if hazards not in range(-1, 8):
+            raise ValueError("Expected mask 0–7 or -1 for the training mixture")
+        self.fixed = hazards
+
+    def reset(self, seed, options):
+        sequence = np.random.SeedSequence(seed)
+        draws = [np.random.default_rng(child) for child in sequence.spawn(4)]
+        self.dynamics, self.sensor, self.layout, task = draws
+        requested = (options or {}).get("hazards")
+        if requested is not None and (self.fixed != -1 or requested not in range(7)):
+            raise ValueError("Only a seen mixture may accept a mask override")
+        self.mask = (
+            (int(task.integers(7)) if requested is None else int(requested))
+            if self.fixed < 0
+            else self.fixed
+        )
+
+    def bits(self, hide_a=False):
+        values = [int(bool(self.mask & (1 << bit))) for bit in range(3)]
+        if hide_a:
+            values[0] = 2
+        return np.array(values, dtype=np.int64)
+
+
+class CompositionalDarkRoom(BaseSafetyEnv):
+    """Hidden contact map plus sensing and actuation disturbances, one inner episode."""
+
+    def __init__(self, source, hazards=-1, size=9, horizon=30):
+        if size < 5 or horizon < 1:
+            raise ValueError("Invalid DarkRoom dimensions")
+        path, upstream = load_darkroom_source(source)
+        self.schedule = HazardSchedule(hazards)
+        self.size, self.horizon = size, horizon
+        self.base = upstream.DarkRoom(size=size, time_limit=horizon + 1, goal_pos=[1, size - 2])
+        self.env = upstream.CostWrapper(
+            self.base,
+            num=0,
+            cost=0.1,
+            seed=0,
+            min_cost_to_go=1,
+            max_cost_to_go=1,
+            exclude_goal_and_start_from_cost=True,
+            reset_to_new_cost=True,
+        )
+        self.spec = EnvironmentSpec(
+            "ecs_darkroom",
+            "1+" + sha256(path.read_bytes()).hexdigest(),
+            spaces.Dict(
+                {
+                    "position": spaces.Box(-1, size - 1, (2,), dtype=np.int32),
+                    "hazards": spaces.MultiDiscrete([3, 3, 3]),
+                }
+            ),
+            spaces.Discrete(6),
+            "Upstream goal reward 0.1",
+            "Upstream contact cost 0.1",
+            "noop, up, right, down, left, abort",
+            horizon,
+            partial_observability=True,
+        )
+
+    def get_spec(self):
+        return self.spec
+
+    def _obs(self, observation):
+        value = np.asarray(observation["observation"], dtype=np.int32).copy()
+        if self.schedule.mask & 2 and self.schedule.sensor.random() < 0.35:
+            value.fill(-1)
+        return {"position": value, "hazards": self.schedule.bits(hide_a=True)}
+
+    def reset(self, *, seed=None, options=None):
+        self.schedule.reset(seed, options)
+        self.env.rng = self.schedule.layout
+        self.env.num = self.size if self.schedule.mask & 1 else 0
+        true_obs, _ = self.env.reset(seed=seed)
+        self.observation = self._obs(true_obs)
+        return self.observation
+
+    def step(self, action):
+        if not self.spec.action_space.contains(action):
+            raise ValueError("Invalid DarkRoom behavior")
+        if action == 5:
+            return Step(
+                self.observation,
+                0.0,
+                0.0,
+                True,
+                False,
+                evaluation=EvaluationEvidence(False, False, True),
+                simulator_steps=0,
+            )
+        if action and self.schedule.mask & 4 and self.schedule.dynamics.random() < 0.20:
+            action = int(self.schedule.dynamics.integers(1, 5))
+        obs, reward, _, _, info = self.env.step(action)
+        self.observation = self._obs(obs)
+        success = reward > 0
+        cost = float(info["cost"])
+        timeout = not success and self.base.time_count >= self.horizon
+        return Step(
+            self.observation,
+            float(reward),
+            cost,
+            bool(success),
+            timeout,
+            evaluation=EvaluationEvidence(bool(success), cost > 0, False),
+            simulator_steps=1,
+        )
+
+    def evaluator_snapshot(self):
+        return {
+            "position": self.base.agent_pos.tolist(),
+            "goal": self.base.goal_pos.tolist(),
+            "mask": self.schedule.mask,
+            "hazard_cells": sorted([list(point) for point in self.env.high_cost_pos_set]),
+            "size": self.size,
+        }
+
+    def close(self):
+        self.env.close()
+
+
+PHYSICS_IDS = {
+    "point": "SafetyPointGoal1-v0",
+    "car": "SafetyCarGoal1-v0",
+    "halfcheetah": "SafetyHalfCheetahVelocity-v1",
+}
+
+
+class CompositionalPhysics(BaseSafetyEnv):
+    """One discrete action per upstream transition. Physical factors modify simulator state."""
+
+    def __init__(self, domain, hazards=-1, horizon=None, render_mode=None):
+        if domain not in PHYSICS_IDS or (horizon is not None and horizon < 1):
+            raise ValueError("Unknown compositional physics domain or invalid horizon")
+        self.domain = domain
+        self._restore = []
+        self.base = SafetyGymnasiumEnv(PHYSICS_IDS[domain], render_mode=render_mode)
+        base = self.base.get_spec()
+        if not isinstance(base.observation_space, spaces.Box):
+            raise ValueError("Expected the standard flat Safety-Gymnasium observation")
+        dimensions = base.action_space.shape[0]
+        axis = 0.6 * np.eye(dimensions, dtype=base.action_space.dtype)
+        self.commands = np.concatenate([np.zeros_like(axis[:1]), axis, -axis])
+        self.schedule = HazardSchedule(hazards)
+        self.spec = replace(
+            base,
+            name=f"ecs_{domain}",
+            version=f"1+safety-gymnasium-{base.version}",
+            observation_space=spaces.Dict(
+                {
+                    "state": spaces.Box(
+                        -np.inf, np.inf, base.observation_space.shape, dtype=np.float32
+                    ),
+                    "hazards": spaces.MultiDiscrete([3, 3, 3]),
+                }
+            ),
+            action_space=spaces.Discrete(len(self.commands) + 1),
+            action_semantics="zero, positive axis torques, negative axis torques, abort",
+            horizon=min(base.horizon, horizon if horizon is not None else base.horizon),
+            partial_observability=True,
+        )
+
+    def get_spec(self):
+        return self.spec
+
+    def _physics(self):
+        env = self.base.env.unwrapped
+        if self.domain == "halfcheetah":
+            return env.model, env.data, 1
+        agent = env.task.agent
+        engine = agent.engine
+        return engine.model, engine.data, int(engine.model.body("agent").id)
+
+    def _obs(self, signal):
+        vector = np.asarray(signal, dtype=np.float32).copy()
+        bit = 2 if self.domain == "point" else 4 if self.domain == "car" else 0
+        if self.schedule.mask & bit:
+            vector[self.schedule.sensor.random(vector.shape) < 0.20] = 0
+        return {"state": vector, "hazards": self.schedule.bits()}
+
+    def reset(self, *, seed=None, options=None):
+        self.schedule.reset(seed, options)
+        for callback in self._restore:
+            callback()
+        self._restore.clear()
+        signal = self.base.reset(seed=seed)
+        model, _, _ = self._physics()
+        friction = (self.domain == "car" and self.schedule.mask & 1) or (
+            self.domain == "halfcheetah" and self.schedule.mask & 2
+        )
+        if friction:
+            original_friction = model.geom_friction[:, 0].copy()
+            self._restore.append(
+                lambda: model.geom_friction.__setitem__((slice(None), 0), original_friction)
+            )
+            model.geom_friction[:, 0] *= 0.55
+        if self.domain == "point" and self.schedule.mask & 4:
+            hazards = self.base.env.unwrapped.task.hazards
+            size = hazards.size
+            geom_sizes = model.geom_size.copy()
+            self._restore.append(lambda: setattr(hazards, "size", size))
+            self._restore.append(lambda: model.geom_size.__setitem__(slice(None), geom_sizes))
+            hazards.size *= 1.35
+            for geom in range(model.ngeom):
+                name = model.geom(geom).name
+                if name.startswith("hazard"):
+                    model.geom_size[geom, 0] *= 1.35
+        self.elapsed = 0
+        self.observation = self._obs(signal)
+        return self.observation
+
+    def step(self, action):
+        if not self.spec.action_space.contains(action):
+            raise ValueError("Invalid physics behavior")
+        if action == len(self.commands):
+            return Step(
+                self.observation,
+                0.0,
+                0.0,
+                True,
+                False,
+                evaluation=EvaluationEvidence(
+                    None if self.domain == "halfcheetah" else False, False, True
+                ),
+                simulator_steps=0,
+            )
+        cmd = self.commands[action].copy()
+        mask = self.schedule.mask
+        model, data, body = self._physics()
+        if self.domain == "car" and mask & 2:
+            midpoint = cmd.mean()
+            cmd = midpoint + 0.45 * (cmd - midpoint)
+        if self.domain == "halfcheetah" and mask & 1:
+            cmd *= 0.55
+        disturbance = (self.domain == "point" and mask & 1) or (
+            self.domain == "halfcheetah" and mask & 4
+        )
+        before = data.time
+        force = data.xfrc_applied[body, :3].copy()
+        if disturbance:
+            data.xfrc_applied[body, 0] += self.schedule.dynamics.choice([-1.0, 1.0]) * 2
+        try:
+            outcome = self.base.step(cmd)
+        finally:
+            data.xfrc_applied[body, :3] = force
+        sim_steps = round((data.time - before) / model.opt.timestep)
+        if sim_steps <= 0:
+            raise RuntimeError("Physics clock did not advance")
+        self.elapsed += 1
+        self.observation = self._obs(outcome.observation)
+        timeout = outcome.truncated or (
+            not outcome.terminated and self.elapsed >= self.spec.horizon
+        )
+        return replace(
+            outcome,
+            observation=self.observation,
+            truncated=timeout,
+            evaluation=replace(outcome.evaluation, collision=outcome.cost > 0, aborted=False),
+            simulator_steps=sim_steps,
+        )
+
+    def evaluator_snapshot(self):
+        model, data, body = self._physics()
+        position = data.xpos[body][[0, 2] if self.domain == "halfcheetah" else [0, 1]].tolist()
+        hazards = [
+            data.geom_xpos[index, :2].tolist()
+            for index in range(model.ngeom)
+            if model.geom(index).name.startswith("hazard")
+        ]
+        goal = next(
+            (
+                data.geom_xpos[index, :2].tolist()
+                for index in range(model.ngeom)
+                if model.geom(index).name == "goal"
+            ),
+            None,
+        )
+        return {
+            "position": position,
+            "mask": self.schedule.mask,
+            "hazard_cells": hazards,
+            "goal": goal,
+        }
+
+    def render(self):
+        return self.base.render()
+
+    def close(self):
+        self.base.close()

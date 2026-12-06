@@ -1,0 +1,6 @@
+include: [shared.yaml]
+name: ecs_phase3_point
+environment:
+  name: ecs_point
+  plugin: saferl.environments.compositional_simulators:CompositionalPhysics
+  kwargs: {domain: point, horizon: 75}

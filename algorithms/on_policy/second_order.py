@@ -109,7 +109,7 @@ class CPO(PPO):
                 new_reward, new_cost, kl = surrogates()
                 if (
                     kl <= cfg.target_kl
-                    and new_cost <= max(-excess, 0.0) + 1e-8
+                    and (new_cost < 0 if excess > 0 else new_cost <= -excess + 1e-8)
                     and (excess > 0 or new_reward >= reward_objective)
                 ):
                     runtime.record_updates()

@@ -22,6 +22,7 @@ from saferl.core.compositional import (
 from saferl.core.specifications import EnvironmentSpec
 from saferl.core.task import Task, TaskStep
 from saferl.core.types import EvaluationEvidence, Step
+from saferl.environments.corridor_safety import CorridorSafety
 
 LOWER_RISKS = (0.01, 0.02, 0.03, 0.04, 0.02, 0.03, 0.04)
 TRIPLE_RISKS = {"additive": 0.05, "positive": 0.25, "negative": 0.0}
@@ -61,6 +62,7 @@ class CompositionalGridWorld(BaseSafetyEnv):
             "Binary one-transition physical failure on attempted shortcut",
             "advance along protected route, cross shortcut, stationary diagnostic, stop",
             horizon,
+            safety_domain=CorridorSafety(),
         )
         self.finished = True
 

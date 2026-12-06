@@ -10,6 +10,18 @@ from saferl.core.specifications import EnvironmentSpec
 from saferl.core.types import EvaluationEvidence, Step
 
 
+def load_darkroom_source(source):
+    if source is None:
+        raise ValueError("Set environment.kwargs.source to the Q-Barrier darkroom.py file")
+    path = Path(source).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Q-Barrier DarkRoom source is missing: {path}")
+    source_spec = spec_from_file_location("_saferl_qbarrier_darkroom", path)
+    upstream = module_from_spec(source_spec)
+    source_spec.loader.exec_module(upstream)
+    return path, upstream
+
+
 class QBarrierDarkRoom(BaseSafetyEnv):
     """Fixed-goal adapter over a separately supplied Q-Barrier task."""
 
@@ -28,14 +40,7 @@ class QBarrierDarkRoom(BaseSafetyEnv):
         budget_low=0.1,
         budget_high=1.5,
     ):
-        if source is None:
-            raise ValueError("Set environment.kwargs.source to the Q-Barrier darkroom.py file")
-        path = Path(source).expanduser().resolve()
-        if not path.is_file():
-            raise FileNotFoundError(f"Q-Barrier DarkRoom source is missing: {path}")
-        source_spec = spec_from_file_location("_saferl_qbarrier_darkroom", path)
-        upstream = module_from_spec(source_spec)
-        source_spec.loader.exec_module(upstream)
+        path, upstream = load_darkroom_source(source)
         if len(goal) != 2 or any(type(x) is not int or not 0 <= x < size for x in goal):
             raise ValueError("DarkRoom requires a valid fixed integer goal")
         if min(size, time_limit, inner_episodes) < 1 or not 0 <= hazards <= size**2:

@@ -8,7 +8,9 @@ class EvidencePackage:
     missing: frozenset[int]
 
 
-def retrieve(context, behavior, bank, *, horizon=1, continuation="one_step", point=False):
+def retrieve(
+    context, behavior, bank, *, horizon=1, continuation="one_step", point=False, hazard_count=3
+):
     intervals = {}
     for key, record in bank.records.items():
         if (key.region, key.behavior, key.severity, key.horizon, key.continuation, key.source) != (
@@ -26,4 +28,6 @@ def retrieve(context, behavior, bank, *, horizon=1, continuation="one_step", poi
             if point and estimate is not None and not record.censored
             else record.bounds(bank.alpha, bank.capacity)
         )
-    return EvidencePackage(intervals, frozenset(intervals), frozenset(range(8)) - intervals.keys())
+    return EvidencePackage(
+        intervals, frozenset(intervals), frozenset(range(1 << hazard_count)) - intervals.keys()
+    )

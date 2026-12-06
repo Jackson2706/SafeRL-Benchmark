@@ -1,18 +1,8 @@
-from dataclasses import dataclass
 from math import isclose
 from random import choice
 
-from saferl.algorithms.proposed.ecs_rl.compositional_inference import RiskBounds
 from saferl.algorithms.proposed.ecs_rl.decision import certification_gap
-
-
-@dataclass(frozen=True)
-class Diagnostic:
-    behavior: int
-    target: int
-    risk: RiskBounds
-    cost: float
-    outcomes: tuple[tuple[int, tuple[float, float], float], ...]
+from saferl.core.safety_domain import Diagnostic as Diagnostic
 
 
 # A calibrated ternary sensor of the one-step shortcut risk. Bins are closed

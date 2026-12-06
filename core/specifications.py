@@ -1,6 +1,8 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from gymnasium import Space
+
+from saferl.core.safety_domain import SafetyDomain
 
 
 @dataclass(frozen=True)
@@ -16,3 +18,4 @@ class EnvironmentSpec:
     cost_dimensions: int = 1
     partial_observability: bool = False
     training_fields: frozenset[str] = frozenset()
+    safety_domain: SafetyDomain | None = field(default=None, repr=False, compare=False)
