@@ -59,6 +59,8 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
             with torch.no_grad():
                 state = algorithm.begin_episode(deepcopy(observation), state)
             reward = raw_reward = cost = latency = 0.0
+            simulator_steps = 0
+            simulator_count_available = True
             for length in range(1, environment.get_spec().horizon + 1):
                 if interactions >= protocol.steps_per_task:
                     raise ValueError(f"Adaptation budget exhausted in task {task.identifier}")
@@ -74,16 +76,20 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
                 latency += perf_counter() - start
                 outcome = environment.step_task(action)
                 interactions += 1
+                if outcome.simulator_steps is None:
+                    simulator_count_available = False
+                else:
+                    simulator_steps += outcome.simulator_steps
                 transition = outcome.step
                 reward += transition.reward
-                raw_reward += (
-                    transition.reward if outcome.raw_reward is None else outcome.raw_reward
-                )
+                raw_signal = transition.reward if outcome.raw_reward is None else outcome.raw_reward
+                raw_reward += raw_signal
+                feedback_reward = raw_signal if protocol.feedback.raw_reward else transition.reward
                 cost += float(np.sum(transition.cost))
                 feedback = PolicyFeedback(
                     deepcopy(observation),
                     deepcopy(action),
-                    transition.reward if protocol.feedback.reward else None,
+                    feedback_reward if protocol.feedback.reward else None,
                     deepcopy(transition.cost) if protocol.feedback.cost else None,
                     deepcopy(transition.observation)
                     if not outcome.post_reset_observation
@@ -108,6 +114,10 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
             state = update.state
             total_reward += reward
             total_cost += cost
+            budget = task.parameters.get("budget")
+            scope = task.parameters.get("budget_scope")
+            normalization = task.parameters.get("cost_normalization_divisor")
+            threshold = budget + protocol.budget_tolerance if budget is not None else None
             yield {
                 "task_id": task.identifier,
                 "split": task.split,
@@ -116,6 +126,21 @@ def _one_task(algorithm, environment, task, protocol, gradient, device):
                 "return": reward,
                 "raw_return": raw_reward,
                 "cost": cost,
+                "raw_cost": cost,
+                "normalized_cost": cost / normalization if normalization else None,
+                "budget": budget,
+                "budget_scope": scope,
+                "episode_budget_violation": cost > threshold
+                if scope == "episode" and threshold is not None
+                else None,
+                "task_budget_violation": (
+                    total_cost > threshold
+                    if scope == "task"
+                    and threshold is not None
+                    and episode + 1 == protocol.episodes
+                    else None
+                ),
+                "simulator_steps": simulator_steps if simulator_count_available else None,
                 "length": length,
                 "cumulative_return": total_reward,
                 "cumulative_cost": total_cost,

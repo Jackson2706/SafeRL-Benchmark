@@ -8,6 +8,7 @@ from saferl.core.types import Action, Cost, Observation
 class FeedbackAccess:
     reward: bool = False
     cost: bool = False
+    raw_reward: bool = False
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class AdaptationProtocol:
     steps_per_task: int
     feedback: FeedbackAccess = FeedbackAccess()
     deterministic: bool = True
+    budget_tolerance: float = 0.0
 
     def __post_init__(self):
         if self.episodes < 1 or self.steps_per_task < 1:

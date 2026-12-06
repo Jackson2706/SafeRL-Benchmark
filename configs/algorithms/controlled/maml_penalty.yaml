@@ -1,0 +1,5 @@
+name: maml_penalty
+accounting: meta_support_query
+adaptation: gradient
+matched_backbone: false
+hyperparameters: {}

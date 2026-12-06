@@ -1,0 +1,3 @@
+name: development
+device: auto
+training_percentage: 10

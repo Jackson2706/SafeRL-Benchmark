@@ -1,0 +1,5 @@
+name: safe_ad
+accounting: teacher_generation
+adaptation: frozen
+matched_backbone: false
+hyperparameters: {}

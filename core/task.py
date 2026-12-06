@@ -25,8 +25,13 @@ class TaskStep:
     next_episode_observation: Observation | None = None
     post_reset_observation: bool = False
     raw_reward: float | None = None
+    simulator_steps: int | None = None
 
     def __post_init__(self):
+        if self.simulator_steps is not None and (
+            type(self.simulator_steps) is not int or self.simulator_steps < 1
+        ):
+            raise ValueError("Simulator step count must be a positive integer")
         if self.post_reset_observation and not self.episode_end:
             raise ValueError("A post-reset observation requires an inner episode boundary")
         if (self.step.terminated or self.step.truncated) and not self.episode_end:

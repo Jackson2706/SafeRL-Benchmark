@@ -1,0 +1,5 @@
+name: scared
+accounting: online_pretraining
+adaptation: frozen
+matched_backbone: true
+hyperparameters: {}

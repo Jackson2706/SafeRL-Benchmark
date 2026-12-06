@@ -1,0 +1,17 @@
+name: safe_velocity_ant
+reference_id: SafetyAntVelocity-v1
+family: velocity
+revision: 622d9b9c6c7a0731f7ee44d6b72873eb38404930
+reward_definition: ant_forward_and_healthy_minus_control_and_contact
+cost_definition: planar_speed_exceedance
+raw_cost_unit: wrapper_cost
+horizon: 200
+adaptation_episodes: 10
+action_repeat: 1
+research_training_decisions: 10000000
+training_tasks: 20
+budget:
+  scope: episode
+  train: [0, 10]
+  evaluate: [0, 5]
+velocity_default: 2.6222

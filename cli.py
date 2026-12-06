@@ -23,6 +23,9 @@ def parser():
     benchmark = sub.add_parser("benchmark")
     benchmark.add_argument("--config", required=True)
     benchmark.add_argument("--dry-run", action="store_true")
+    benchmark.add_argument("--profile", choices=["debug", "development", "research"])
+    benchmark.add_argument("--backbone-matched", action="store_true")
+    benchmark.add_argument("--manifest-dir", help="Write controlled manifests and resolved plans")
     benchmark.add_argument("--set", action="append", default=[], dest="overrides")
     evaluate = sub.add_parser("evaluate")
     evaluate.add_argument("--checkpoint", required=True)
@@ -71,6 +74,10 @@ def parser():
         analysis.add_argument("--benchmark", required=True)
         analysis.add_argument("--results", default="results")
         analysis.add_argument("--bootstrap", type=int, default=2000)
+        if command == "aggregate":
+            analysis.add_argument("--controlled-plan")
+            analysis.add_argument("--run-manifest")
+            analysis.add_argument("--task-data")
         if command == "plot":
             analysis.add_argument("--smoothing", type=int, default=1)
             analysis.add_argument(
@@ -91,6 +98,40 @@ def _training(args):
         from omegaconf import OmegaConf
 
         document = OmegaConf.load(args.config)
+        if OmegaConf.is_dict(document) and "controlled_suite" in document:
+            from saferl.controlled import plan_controlled
+            from saferl.core.controlled_tasks import write_immutable_json
+
+            if set(document) != {"controlled_suite"} or args.overrides:
+                raise ValueError(
+                    "Controlled shared rules cannot be overridden with --set or suite fields"
+                )
+            plan, manifests = plan_controlled(
+                args.config,
+                profile=args.profile or "research",
+                backbone_matched=args.backbone_matched,
+            )
+            if args.manifest_dir:
+                output = Path(args.manifest_dir)
+                for environment, manifest in manifests.items():
+                    write_immutable_json(
+                        output / f"{environment}-{manifest['sha256'][:12]}.json", manifest
+                    )
+                mode = "matched" if args.backbone_matched else "native"
+                write_immutable_json(
+                    output / f"resolved-{plan['profile']['name']}-{mode}.json", plan
+                )
+            if not args.dry_run:
+                raise ValueError(
+                    f"{len(plan['cases'])} controlled pairs lack validated manifest-bound training runners. "
+                    "Use --dry-run to inspect each blocker."
+                )
+            print(json.dumps(plan, indent=2))
+            return
+        if args.profile or args.backbone_matched or args.manifest_dir:
+            raise ValueError(
+                "Profile, matched backbone and manifest options require a controlled suite"
+            )
         if OmegaConf.is_dict(document) and "reference_suite" in document:
             if document.reference_suite != "q_barrier" or args.overrides:
                 raise ValueError("The Q-Barrier reference matrix accepts no training overrides")
@@ -234,10 +275,38 @@ def main(argv=None):
                     raise ValueError("--config and --output are for adaptation evaluation")
                 print(json.dumps(evaluate_checkpoint(args.checkpoint, args.device), indent=2))
         elif args.command == "aggregate":
-            from saferl.analysis.results import aggregate
+            if args.controlled_plan:
+                from pathlib import Path
 
-            _, output = aggregate(args.results, args.benchmark, args.bootstrap)
-            print(output)
+                import pandas as pd
+
+                from saferl.analysis.controlled import summarize_controlled
+                from saferl.config import safe_name
+
+                if not args.run_manifest or not args.task_data:
+                    raise ValueError(
+                        "Controlled aggregation requires --run-manifest and --task-data"
+                    )
+                safe_name(args.benchmark)
+                plan = json.loads(Path(args.controlled_plan).read_text())
+                tables = summarize_controlled(
+                    plan,
+                    pd.read_csv(args.task_data),
+                    pd.read_csv(args.run_manifest),
+                    bootstrap=args.bootstrap,
+                )
+                output = Path(args.results) / args.benchmark / "controlled_analysis"
+                output.mkdir(parents=True, exist_ok=True)
+                for table, name in zip(tables, ("coverage", "means", "paired"), strict=True):
+                    table.to_csv(output / f"{name}.csv", index=False)
+                print(output)
+            else:
+                if args.run_manifest or args.task_data:
+                    raise ValueError("Pass --controlled-plan to use controlled inputs")
+                from saferl.analysis.results import aggregate
+
+                _, output = aggregate(args.results, args.benchmark, args.bootstrap)
+                print(output)
         elif args.command == "reproduce":
             if args.smoke and args.source != "official-checkpoints":
                 raise ValueError("--smoke is available for the Q-Barrier checkpoint runner")

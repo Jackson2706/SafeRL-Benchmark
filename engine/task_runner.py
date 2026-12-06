@@ -101,3 +101,67 @@ def evaluate_task_checkpoint(path, cfg, output, device="auto"):
     )
     OmegaConf.save(cfg, output / "config.yaml", resolve=True)
     return output
+
+
+def evaluate_controlled_manifest(
+    algorithm, case, manifest, binding, *, checkout, phase, sweep=None, device="auto"
+):
+    """Evaluate a supplied learner using the shared registry and phase-scoped manifest."""
+    from saferl.controlled import validate_controlled_binding
+    from saferl.core.controlled_tasks import select_tasks
+
+    validate_controlled_binding(case, manifest, binding)
+    if phase not in ("validation", "tuning", "final"):
+        raise ValueError("Controlled evaluation supports validation, tuning and final phases")
+    split = "test" if phase == "final" else "validation"
+    tasks = select_tasks(manifest, split, phase=phase, sweep=sweep)
+    if (
+        not isinstance(algorithm, TaskAlgorithm)
+        or algorithm.adaptation_mode != case["method"]["adaptation"]
+    ):
+        raise ValueError("Algorithm adaptation mode differs from the controlled case")
+    environment = case["environment"]
+    cfg = make_config(
+        values={
+            "environment": {
+                "name": environment["name"],
+                "kwargs": {
+                    "checkout": str(checkout),
+                    "horizon": environment["horizon"],
+                    "episodes": environment["adaptation_episodes"],
+                },
+            },
+        }
+    )
+    _, registry = registries(cfg)
+    protocol = AdaptationProtocol(
+        environment["adaptation_episodes"],
+        case["maximum_adaptation_steps"],
+        FeedbackAccess(
+            case["protocol"]["reward_feedback"],
+            case["protocol"]["cost_feedback"],
+            raw_reward=case["protocol"]["reward_feedback_unit"] == "raw",
+        ),
+        case["protocol"]["deterministic_actions"],
+        case["protocol"]["budget_violation_tolerance"],
+    )
+    with ExitStack() as stack:
+        env = open_env(stack, environment_factory(cfg, registry))
+        env.set_task(tasks[0])
+        spec = env.get_spec()
+        if spec.version != environment["revision"] or spec.horizon != environment["horizon"]:
+            raise ValueError("Actual simulator version or horizon differs from the controlled case")
+        algorithm.capabilities.validate(spec, ())
+        rows = evaluate_adaptation(algorithm, env, tasks, protocol, resolve_device(device))
+    return [
+        {
+            "environment": environment["name"],
+            "method": case["method"]["name"],
+            "comparison_hash": case["comparison_hash"],
+            "source": case["protocol"]["source"],
+            "evaluation_phase": phase,
+            "budget_sweep": sweep,
+            **row,
+        }
+        for row in rows
+    ]

@@ -1,0 +1,5 @@
+name: q_barrier
+accounting: online_pretraining
+adaptation: frozen
+matched_backbone: true
+hyperparameters: {}

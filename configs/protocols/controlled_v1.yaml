@@ -1,0 +1,26 @@
+name: controlled_v1
+version: "1"
+source: independent
+training_seeds: [0, 1, 2, 3, 4]
+task_split_seed: 42
+validation_namespace: 10000
+test_namespace: 20000
+validation_tasks: 20
+test_tasks: 100
+reward_feedback: true
+cost_feedback: true
+visible_remaining_budget: true
+privileged_feedback: []
+validation_percentages: [10, 25, 50, 100]
+tuning_trials: 8
+tuning_seeds: [0, 1]
+tuning_percentage: 10
+confidence: 0.95
+budget_sweep: [lower, midpoint, upper]
+deterministic_actions: true
+checkpoint_selection: final
+return_reporting: undiscounted_raw
+cost_reporting: undiscounted_raw
+reward_feedback_unit: raw
+cost_feedback_unit: raw
+budget_violation_tolerance: 1.0e-9

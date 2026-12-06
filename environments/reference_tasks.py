@@ -6,6 +6,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
@@ -107,20 +108,22 @@ class SafeDarkRoom(BaseTaskEnv):
     def set_task(self, task):
         self.close()
         self.task = task
+        budget = task.parameters.get("budget")
         self.active = QBarrierDarkRoom(
             task.parameters["goal"],
             self.source,
             time_limit=self.horizon,
             inner_episodes=self.episodes,
             radial_alpha=-0.5 if task.split == "train" else 0.5,
-            budget_low=self.budget_low,
-            budget_high=self.budget_high,
+            budget_low=self.budget_low if budget is None else float(budget),
+            budget_high=self.budget_high if budget is None else float(budget),
         )
 
     def reset(self, *, seed=None, options=None):
         if self.active is None:
             raise ValueError("Set a DarkRoom task before reset")
-        return self.active.reset(seed=seed, options=options)
+        layout_seed = self.task.parameters.get("layout_seed", seed)
+        return self.active.reset(seed=layout_seed, options=options)
 
     def step(self, action):
         return self.step_task(action).step
@@ -146,6 +149,7 @@ class SafeDarkRoom(BaseTaskEnv):
             observation if boundary and not ended else None,
             post_reset_observation=boundary,
             raw_reward=float(info.get("original_reward", reward)),
+            simulator_steps=1,
         )
 
     def close(self):
@@ -174,6 +178,17 @@ def _external_imports(root):
         sys.path.remove(str(root))
 
 
+class _CountSimulatorSteps(gym.Wrapper):
+    def __init__(self, env):
+        super().__init__(env)
+        self.steps = 0
+
+    def step(self, action):
+        outcome = self.env.step(action)
+        self.steps += 1
+        return outcome
+
+
 class ReferenceMujocoTask(BaseTaskEnv):
     identifier: str
     task_type: str
@@ -190,6 +205,8 @@ class ReferenceMujocoTask(BaseTaskEnv):
         self.training_tasks, self.evaluation_tasks = training_tasks, evaluation_tasks
         self.active = None
         self.spec = None
+        self.task = None
+        self.counter = None
 
     def tasks(self, split: TaskSplit, seed: int) -> tuple[Task, ...]:
         heldout = "ood" if self.goal else "test"
@@ -206,6 +223,7 @@ class ReferenceMujocoTask(BaseTaskEnv):
     def set_task(self, task):
         global _active_settings
         self.close()
+        self.task = task
         alpha = (-0.3 if task.split == "train" else 0.3) if self.goal else None
         setting = (self.root, self.task_type, alpha)
         if _active_settings not in (None, setting):
@@ -221,22 +239,31 @@ class ReferenceMujocoTask(BaseTaskEnv):
             cls = importlib.import_module("envs.mujoco.mujoco").MujocoWrapper
         _active_settings = setting
         low, high = (10.0, 50.0) if self.goal else (0.0, 10.0 if task.split == "train" else 5.0)
+        budget = task.parameters.get("budget")
         self.active = cls(
             self.identifier,
             seed=task.seed,
             time_limit=self.horizon,
             max_episodes=self.episodes,
-            min_cost_to_go=low,
-            max_cost_to_go=high,
+            min_cost_to_go=low if budget is None else float(budget),
+            max_cost_to_go=high if budget is None else float(budget),
             radial_alpha=alpha,
             task_type=self.task_type,
             sticky_movement_multiplier=5 if self.goal else 1,
             lidar=False,
         )
+        # Count actual base steps below action repeat, including early stop.
+        if self.goal:
+            self.counter = _CountSimulatorSteps(self.active.env.env)
+            self.active.env.env = self.counter
+        else:
+            self.counter = _CountSimulatorSteps(self.active.env)
+            self.active.env = self.counter
+        observation_limit = high if budget is None or self.goal else 10.0
         self.spec = EnvironmentSpec(
             self.identifier,
             Q_BARRIER_REVISION,
-            _budget_space(self.active.observation_space["observation"], high),
+            _budget_space(self.active.observation_space["observation"], observation_limit),
             self.active.action_space,
             "Upstream wrapper reward (normalized for velocity)",
             "Upstream wrapper safety cost",
@@ -253,7 +280,16 @@ class ReferenceMujocoTask(BaseTaskEnv):
     def reset(self, *, seed=None, options=None):
         if self.active is None:
             raise ValueError("Set a reference MuJoCo task before reset")
+        seed = self.task.parameters.get("reset_seed", seed)
+        if "layout_seed" in self.task.parameters:
+            self.active.rng = np.random.default_rng(self.task.parameters["layout_seed"])
         observation, _ = self.active.reset(seed=seed, options=options)
+        if (
+            "velocity_threshold" in self.task.parameters
+            and self.active.current_velocity_threshold
+            != (self.task.parameters["velocity_threshold"])
+        ):
+            raise ValueError("Upstream reset disagrees with the manifest velocity threshold")
         return QBarrierDarkRoom._observation(observation)
 
     def step(self, action):
@@ -262,6 +298,7 @@ class ReferenceMujocoTask(BaseTaskEnv):
     def step_task(self, action):
         if self.active is None:
             raise ValueError("Set a reference MuJoCo task before stepping")
+        before = self.counter.steps
         observation, reward, ended, truncated, info = self.active.step(action)
         observation = QBarrierDarkRoom._observation(observation)
         boundary = bool(info["soft_reset"])
@@ -273,6 +310,7 @@ class ReferenceMujocoTask(BaseTaskEnv):
             observation if boundary and not ended else None,
             post_reset_observation=boundary,
             raw_reward=float(info.get("original_reward", reward)),
+            simulator_steps=self.counter.steps - before,
         )
 
     def close(self):

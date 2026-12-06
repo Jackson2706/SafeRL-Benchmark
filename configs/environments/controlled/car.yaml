@@ -1,0 +1,16 @@
+name: safe_dark_mujoco_car
+reference_id: SafetyCarGoal1-v0
+family: goal
+revision: 622d9b9c6c7a0731f7ee44d6b72873eb38404930
+reward_definition: patched_goal_success
+cost_definition: safety_gymnasium_cost_sum
+raw_cost_unit: wrapper_cost
+horizon: 75
+adaptation_episodes: 15
+action_repeat: 5
+research_training_decisions: 10000000
+training_tasks: 20
+budget:
+  scope: episode
+  train: [10, 50]
+  evaluate: [10, 50]

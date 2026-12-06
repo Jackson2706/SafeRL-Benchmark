@@ -74,3 +74,12 @@ saferl benchmark --config configs/benchmarks/q_barrier/suite.yaml --dry-run
 ```
 
 The [reproduction guide](docs/REPRODUCTION_GUIDE.md) covers a local CSV, isolated Q-Barrier and SCARED checkpoint launchers, and the CPU teacher/offline/adaptation example. The [validation matrix](docs/VALIDATION_MATRIX.md) tracks the 25 combinations and identifies missing baseline implementations and assets.
+
+## Shared controlled comparisons
+
+```bash
+saferl benchmark --config configs/benchmarks/controlled/suite.yaml --dry-run \
+  --profile research --manifest-dir artifacts/controlled_v1
+```
+
+The [controlled protocol](docs/BENCHMARK_PROTOCOL.md#controlled-v1-task-protocol) specifies the shared tasks, budgets and seed schedule. The dry run resolves all 25 pairs and reports execution blockers. Use `--profile debug` or `--profile development` to reduce the planned training allowance, or `--backbone-matched` for compatible ICRL methods.

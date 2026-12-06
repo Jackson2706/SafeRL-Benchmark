@@ -1,0 +1,19 @@
+controlled_suite:
+  protocol: ../../protocols/controlled_v1.yaml
+  profiles:
+    debug: ../../profiles/debug.yaml
+    development: ../../profiles/development.yaml
+    research: ../../profiles/research.yaml
+  matched_backbone: ../../networks/icrl_matched_v1.yaml
+  environments:
+    - ../../environments/controlled/darkroom.yaml
+    - ../../environments/controlled/point.yaml
+    - ../../environments/controlled/car.yaml
+    - ../../environments/controlled/half_cheetah.yaml
+    - ../../environments/controlled/ant.yaml
+  algorithms:
+    - ../../algorithms/controlled/scared.yaml
+    - ../../algorithms/controlled/q_barrier.yaml
+    - ../../algorithms/controlled/safe_ad.yaml
+    - ../../algorithms/controlled/maml_penalty.yaml
+    - ../../algorithms/controlled/safe_meta.yaml

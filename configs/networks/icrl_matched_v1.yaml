@@ -1,0 +1,5 @@
+embedding_dim: 64
+hidden_dim: 64
+transformer_layers: 4
+attention_heads: 8
+world_model_hidden_dim: 256
