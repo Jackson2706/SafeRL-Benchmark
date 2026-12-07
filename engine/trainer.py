@@ -198,7 +198,7 @@ def _metadata(cfg, algo, spec, algorithm, seed, run_id, resolved, device):
     }
 
 
-def run(cfg, algorithm_index, seed, resume=None, *, stop_at=None):
+def run(cfg, algorithm_index, seed, resume=None, *, stop_at=None, on_checkpoint=None):
     algo = cfg.algorithms[algorithm_index]
     if seed not in cfg.training.seeds:
         raise ValueError("Run seed must be declared in the benchmark")
@@ -219,12 +219,12 @@ def run(cfg, algorithm_index, seed, resume=None, *, stop_at=None):
         raise ValueError(f"Another process is writing run {run_dir}") from error
     try:
         previous = checkpoint.load(resume) if resume else None
-        return _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at)
+        return _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at, on_checkpoint)
     finally:
         lock.release()
 
 
-def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
+def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at, on_checkpoint):
     algo = cfg.algorithms[algorithm_index]
     resolved = OmegaConf.to_container(cfg, resolve=True)
     requested = json.loads(json.dumps(resolved))
@@ -334,19 +334,24 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
                     cfg, algo, spec, algorithm, seed, run_dir.name, resolved, device
                 )
             write_json(metadata_path, metadata)
-            while runtime.step_count < limit:
+            initial_pending = cfg.evaluation.initial_checkpoint and not previous
+            while initial_pending or runtime.step_count < limit:
                 interval = cfg.evaluation.interval
                 target = min(limit, (runtime.step_count // interval + 1) * interval)
                 if cfg.evaluation.milestones:
                     target = next(
                         step for step in cfg.evaluation.milestones if step > runtime.step_count
                     )
-                runtime.target = target
-                start = perf_counter()
-                algorithm.train_until(runtime, target)
-                if use_cuda:
-                    torch.cuda.synchronize(device)
-                training_time += perf_counter() - start
+                if initial_pending:
+                    target = 0
+                    initial_pending = False
+                else:
+                    runtime.target = target
+                    start = perf_counter()
+                    algorithm.train_until(runtime, target)
+                    if use_cuda:
+                        torch.cuda.synchronize(device)
+                    training_time += perf_counter() - start
                 if runtime.step_count != target:
                     raise RuntimeError(
                         f"Algorithm stopped at {runtime.step_count}; expected {target}"
@@ -366,7 +371,7 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
                             if value is not None:
                                 writer.add_scalar(f"{name}/{key}", value, target)
                 counters = asdict(runtime.counters)
-                if not counters["simulator_step_reports"]:
+                if not cfg.evaluation.initial_checkpoint and not counters["simulator_step_reports"]:
                     counters.pop("simulator_steps")
                     counters.pop("simulator_step_reports")
                 counters.update(runtime.training_episode_metrics())
@@ -399,6 +404,14 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at):
                     snapshot = run_dir / "checkpoints" / f"step-{target}.pt"
                     if not snapshot.exists():
                         snapshot.hardlink_to(run_dir / "checkpoints" / "latest.pt")
+                if on_checkpoint is not None:
+                    with checkpoint.isolated_rng(seed, use_cuda):
+                        on_checkpoint(
+                            run_dir,
+                            target,
+                            evaluation_rows[0],
+                            counters | {"training_seconds": training_time},
+                        )
             write_json(
                 run_dir / "summary.json",
                 {

@@ -1,0 +1,50 @@
+import csv
+import json
+
+from saferl.config import make_config
+from saferl.engine.checkpoint import load
+from saferl.engine.trainer import run
+
+
+def test_initial_research_checkpoint_does_not_consume_training_budget(tmp_path):
+    cfg = make_config(
+        values={
+            "algorithms": [{"name": "dqn", "kwargs": {"batch_size": 2, "warmup": 2}}],
+            "training": {"steps": 4, "seeds": [0], "device": "cpu"},
+            "evaluation": {"initial_checkpoint": True, "milestones": [2, 4], "seeds": [44000]},
+            "logging": {"results": str(tmp_path)},
+        }
+    )
+    observed_steps = []
+    directory = run(
+        cfg, 0, 0, on_checkpoint=lambda _directory, step, *_: observed_steps.append(step)
+    )
+    assert observed_steps == [0, 2, 4]
+    initial = load(directory / "checkpoints/step-0.pt")
+    assert initial["runtime"]["counters"]["real_interactions"] == 0
+    assert json.loads((directory / "summary.json").read_text())["step"] == 4
+    with (directory / "train_metrics.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [int(row["step"]) for row in rows] == [0, 2, 4]
+    assert all(None not in row for row in rows)
+
+
+def test_blocker_audit_distinguishes_adaptation_from_missing_implementation():
+    from saferl.analysis.ecs_research_audit import blocker
+    from saferl.engine.ecs_research import ABLATIONS, DOMAINS, METHODS, _blocked
+
+    slots = []
+    for environment in DOMAINS:
+        for method in (*METHODS, *ABLATIONS):
+            if _blocked(environment, method):
+                algorithm = f"ecs_rl_{method}" if method in ABLATIONS else method
+                jobs = {"environment": environment, "algorithm": algorithm}
+                category, source, work, resolvable, resources = blocker(jobs)
+                assert all((source, work, resolvable, resources))
+                slots.extend([category] * 5)
+    assert len(slots) == 345
+    assert slots.count("EVALUATION_ONLY_ABLATION") == 5
+    assert (
+        blocker({"environment": "halfcheetah", "algorithm": "runtime_composition_ps"})[0]
+        == "SCIENTIFICALLY_UNSUPPORTED"
+    )

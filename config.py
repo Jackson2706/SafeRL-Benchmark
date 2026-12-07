@@ -36,6 +36,7 @@ class TrainingConfig:
 @dataclass
 class EvaluationConfig:
     interval: int = 1000
+    initial_checkpoint: bool = False
     milestones: list[int] = field(default_factory=list)
     reserved_test_seeds: list[int] = field(default_factory=list)
     seeds: list[int] = field(default_factory=lambda: [10000, 10001, 10002, 10003, 10004])
