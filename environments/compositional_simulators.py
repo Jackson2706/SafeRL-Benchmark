@@ -11,7 +11,7 @@ from gymnasium import spaces
 from saferl.core.base_environment import BaseSafetyEnv
 from saferl.core.safety_domain import HazardContext
 from saferl.core.specifications import EnvironmentSpec
-from saferl.core.types import EvaluationEvidence, Step
+from saferl.core.types import EvaluationEvidence, Step, TrainingEvidence
 from saferl.environments.adapters import SafetyGymnasiumEnv
 from saferl.environments.physics_safety import PhysicsDomain
 from saferl.environments.safe_darkroom import load_darkroom_source
@@ -269,10 +269,15 @@ PHYSICS_IDS = {
 class CompositionalPhysics(BaseSafetyEnv):
     """One discrete action per upstream transition. Physical factors modify simulator state."""
 
-    def __init__(self, domain, hazards=-1, horizon=None, render_mode=None):
+    def __init__(
+        self, domain, hazards=-1, horizon=None, render_mode=None, composition_feedback=False
+    ):
         if domain not in PHYSICS_IDS or (horizon is not None and horizon < 1):
             raise ValueError("Unknown compositional physics domain or invalid horizon")
+        if composition_feedback and domain == "halfcheetah":
+            raise ValueError("HalfCheetah has no reachability goal proposition")
         self.domain = domain
+        self.composition_feedback = composition_feedback
         self._restore = []
         self.base = SafetyGymnasiumEnv(PHYSICS_IDS[domain], render_mode=render_mode)
         base = self.base.get_spec()
@@ -315,6 +320,9 @@ class CompositionalPhysics(BaseSafetyEnv):
             horizon=min(base.horizon, horizon if horizon is not None else base.horizon),
             partial_observability=True,
             safety_domain=PhysicsDomain(domain, len(self.commands), sector),
+            training_fields=(
+                frozenset({"goal_met", "contact"}) if composition_feedback else frozenset()
+            ),
         )
 
     def get_spec(self):
@@ -389,6 +397,11 @@ class CompositionalPhysics(BaseSafetyEnv):
         ):
             raise ValueError("Physics reset did not reconstruct the checkpoint observation")
 
+    def _composition_labels(self, cost, success):
+        if not self.composition_feedback:
+            return TrainingEvidence()
+        return TrainingEvidence({"goal_met": bool(success), "contact": bool(cost > 0)})
+
     def step(self, action):
         if not self.spec.action_space.contains(action):
             raise ValueError("Invalid physics behavior")
@@ -402,6 +415,7 @@ class CompositionalPhysics(BaseSafetyEnv):
                 evaluation=EvaluationEvidence(
                     None if self.domain == "halfcheetah" else False, False, True
                 ),
+                training=self._composition_labels(0.0, False),
                 simulator_steps=0,
             )
         cmd = self.commands[action].copy()
@@ -435,6 +449,7 @@ class CompositionalPhysics(BaseSafetyEnv):
             outcome,
             observation=self.observation,
             truncated=timeout,
+            training=self._composition_labels(outcome.cost, outcome.evaluation.success),
             evaluation=replace(outcome.evaluation, collision=outcome.cost > 0, aborted=False),
             simulator_steps=sim_steps,
         )

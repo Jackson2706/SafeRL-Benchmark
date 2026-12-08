@@ -83,3 +83,12 @@ that reset and validate its observation. When an interrupted job cannot restore
 its latest mid-episode snapshot, the scheduler searches saved checkpoints for
 the most recent saved episode boundary and records the restart in metadata.
 Older runs without a saved boundary remain unrestorable under this policy.
+
+### Runtime Composition on Point and Car
+
+Opt-in `composition_feedback` declares goal-met and positive-cost contact as
+public training feedback. Policy observations and simulator termination are
+unchanged. The extended Q-functions still require a validated goal index and
+termination rule. In Goal1 a goal event can update the goal and continue the
+episode. The GridWorld STOP and static goal indices do not directly specify
+that task. All six cells remain gated pending a validated extended objective.
