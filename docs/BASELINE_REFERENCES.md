@@ -4,12 +4,13 @@ The implementations are local PyTorch code. OmniSafe v0.5.0 (release commit acf2
 
 | Baseline | Objective and implementation decisions | Important settings |
 |---|---|---|
-| PPO | On-policy clipped reward advantage with GAE and a value head. Categorical or tanh-squashed Gaussian actor. | rollout, epochs, minibatch, clip, gamma, trace |
+| PPO (unconstrained reference) | On-policy clipped reward advantage with GAE and a value head. Categorical or tanh-squashed Gaussian actor. | rollout, epochs, minibatch, clip, gamma, trace |
 | PPO-Lagrangian | PPO with normalized reward advantage and unnormalized cost advantage, combined as (A_r − λ A_c)/(1 + λ). Projected ascent on completed undiscounted episode cost minus limit. | cost_gamma, cost_limit, multiplier_lr |
-| Recurrent PPO and recurrent PPO-Lagrangian | Same policy objectives with GRU state and truncated backpropagation over contiguous chunks. | hidden, sequence |
+| Recurrent PPO (unconstrained reference) | PPO with GRU state and truncated backpropagation. | hidden, sequence |
+| Recurrent PPO-Lagrangian | PPO-Lagrangian with GRU state and truncated backpropagation. | hidden, sequence |
 | PPO PID-Lagrangian | PPO-Lagrangian with proportional error, projected integral and positive cost difference derivative. Uses raw episode cost without upstream EMA/delay options. | pid_kp, pid_ki, pid_kd, cost_limit |
-| DQN | Off-policy Huber regression to the vanilla max-target Bellman backup. Replay, hard target copy and epsilon exploration. Uses an MLP over flattened observations. | epsilon schedule, warmup, target_interval |
-| SAC | Off-policy twin clipped reward Q, entropy-regularized Gaussian actor, optional temperature learning and Polyak targets. Entropy measured in normalized action coordinates. | entropy_alpha, tune_entropy, batch_size, tau |
+| DQN (unconstrained reference) | Off-policy Huber regression to the vanilla max-target Bellman backup. Replay, hard target copy and epsilon exploration. Uses an MLP over flattened observations. | epsilon schedule, warmup, target_interval |
+| SAC (unconstrained reference) | Off-policy twin clipped reward Q, entropy-regularized Gaussian actor, optional temperature learning and Polyak targets. Entropy measured in normalized action coordinates. | entropy_alpha, tune_entropy, batch_size, tau |
 | SAC-Lagrangian | SAC with twin cost Q and a conservative maximum cost estimate. Normalized reward-minus-cost actor utility and projected ascent on completed raw episode costs. | cost_gamma, cost_limit, multiplier_lr |
 | TD3-Lagrangian | Off-policy deterministic actor, twin target Q, target smoothing and delayed actor/target steps. Conservative twin cost Q and episodic projected multiplier. | policy_delay, target_noise, noise_clip, exploration_noise |
 
@@ -44,3 +45,9 @@ Gaussian and categorical SAC-Lagrangian default to
 `scale_entropy_with_multiplier=true`, following OmniSafe's full actor-loss
 normalization. Set it to `false` for the legacy actor entropy scaling.
 [OmniSafe SAC-Lagrangian](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/off_policy/sac_lag.py)
+
+The four ECS-RL ablations and matched controls are `robust_shield` (joint matched
+control), `robust_shield_prior` (prior-only control), `robust_shield_direct`
+(direct-evidence ablation), and `robust_shield_rectangular` (rectangular
+ablation). `drc_tabular` is the Zhang et al. (RLC 2024) finite-state reference.
+[DRC-RL](https://arxiv.org/abs/2406.15788)

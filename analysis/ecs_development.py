@@ -12,9 +12,26 @@ from scipy.stats import t
 
 from saferl.engine.ecs_experiment import CONDITIONS
 
+
+def comparison_label(method):
+    labels = {
+        "ppo": "PPO (unconstrained reference)",
+        "recurrent_ppo": "Recurrent PPO (unconstrained reference)",
+        "ppo_recurrent": "Recurrent PPO (unconstrained reference)",
+        "dqn": "DQN (unconstrained reference)",
+        "sac": "SAC (unconstrained reference)",
+        "robust_shield": "Joint shield (ECS-RL matched control)",
+        "robust_shield_prior": "Prior-only shield (ECS-RL control)",
+        "robust_shield_direct": "Direct shield (ECS-RL ablation)",
+        "robust_shield_rectangular": "Rectangular shield (ECS-RL ablation)",
+        "drc_tabular": "Finite-state DRC (Zhang et al., RLC 2024)",
+    }
+    return labels.get(method, method)
+
+
 LABELS = {
     "ecs_rl": "ECS-RL",
-    "dqn": "DQN",
+    "dqn": comparison_label("dqn"),
     "ppo_lag": "PPO-Lagrangian",
     "runtime_composition_ro": "Composition RO",
     "runtime_composition_mv": "Composition MV",

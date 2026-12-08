@@ -60,10 +60,10 @@ def report(root, domain, jobs):
     training = pd.concat(curves, ignore_index=True)
     training.to_csv(path / "training.csv", index=False)
     from saferl.analysis.ecs_simulator_report import _curves
-    from saferl.analysis.ecs_development import COLORS, LABELS
+    from saferl.analysis.ecs_development import COLORS, LABELS, comparison_label
 
     for name in complete.method.unique():
-        LABELS.setdefault(name, name)
+        LABELS.setdefault(name, comparison_label(name))
         COLORS.setdefault(name, f"C{list(complete.method.unique()).index(name) % 10}")
     training = training[training.method.isin(complete.method)]
     _curves(
