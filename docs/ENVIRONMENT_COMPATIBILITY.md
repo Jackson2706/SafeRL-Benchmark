@@ -9,11 +9,11 @@ Track A uses finite behavior libraries. “NATIVE” describes a compatible impl
 | CPO | NATIVE | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING |
 | Categorical FOCOPS | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING |
 | Categorical SAC-Lagrangian | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING |
-| Runtime Composition RO | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | SCIENTIFICALLY INCOMPATIBLE with current velocity task |
-| Runtime Composition MV | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | SCIENTIFICALLY INCOMPATIBLE with current velocity task |
-| Runtime Composition PS | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | SCIENTIFICALLY INCOMPATIBLE with current velocity task |
-| ActSafe | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
-| Tabular DRC-RL | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| Runtime Composition RO | VALIDATED ADAPTATION | N/A | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | N/A |
+| Runtime Composition MV | VALIDATED ADAPTATION | N/A | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | N/A |
+| Runtime Composition PS | VALIDATED ADAPTATION | N/A | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | N/A |
+| ActSafe | N/A | N/A | BLOCKED | BLOCKED | BLOCKED |
+| Tabular DRC-RL | N/A | N/A | N/A | N/A | N/A |
 | Prior-matched robust shield | NATIVE | ABSTENTION COMPARISON | BLOCKED | BLOCKED | BLOCKED |
 | ECS-RL | NATIVE | ABSTENTION COMPARISON | BLOCKED | BLOCKED | BLOCKED |
 
@@ -102,3 +102,20 @@ configurations use public flat observations. The benchmark environment also
 lacks the required official-agent counted bridge and an isolated inference
 state adapter. These three cells remain gated. Their eventual image-based
 continuous track must be reported separately from the finite-action track.
+
+### Explicit N/A cells in the primary matrix
+
+| Cells | Reason |
+|---|---|
+| Runtime Composition RO, MV, PS × HalfCheetah | The velocity task has no reachability goal. |
+| Runtime Composition RO, MV, PS × DarkRoom | Restricted-cell propositions are hidden by design. |
+| ActSafe × GridWorld and DarkRoom | The official continuous world model has no validated finite-action variant. |
+| Tabular DRC-RL × DarkRoom, Point, Car and HalfCheetah | No validated finite Markov state is public. |
+| Tabular DRC-RL × GridWorld | Held-out ABC worlds alias the same public state and have distinct transition kernels under CROSS. |
+
+The scheduler marks these cells `UNSUPPORTED`, and research reports display
+N/A with the reason and no numeric metrics. GridWorld also has stochastic
+immediate rewards under CROSS, whereas the current tabular adapter checks
+observed rewards against a deterministic public state-action table. Treating
+the hidden world or expected reward model as a supplied public field would
+change the protocol.
