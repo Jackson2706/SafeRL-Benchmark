@@ -1,14 +1,28 @@
 from copy import deepcopy
+from dataclasses import dataclass
 
 import torch
 from gymnasium import spaces
 from torch import nn
 from torch.nn import functional as F
 
-from saferl.algorithms.off_policy.replay import OffPolicyAlgorithm
+from saferl.algorithms.off_policy.replay import OffPolicyAlgorithm, ReplayConfig
 from saferl.components.networks import TwinQ, gaussian_sample, mlp
 from saferl.components.optimization import update_target
 from saferl.core.capabilities import Capabilities
+
+
+@dataclass
+class SACLagrangianConfig(ReplayConfig):
+    scale_entropy_with_multiplier: bool = True
+
+
+def _lagrangian_actor_terms(log_prob, reward, cost, alpha, penalty, scale_entropy):
+    scale = 1 + penalty
+    entropy = alpha * log_prob
+    if scale_entropy:
+        entropy = entropy / scale
+    return entropy - (reward - penalty * cost) / scale
 
 
 class Temperature(nn.Module):
@@ -81,13 +95,13 @@ class SAC(OffPolicyAlgorithm):
         for critic in critics:
             critic.requires_grad_(False)
         action, log_prob = self.sample(batch.observation)
-        objective = torch.minimum(*self.reward(batch.observation, action))
+        reward = torch.minimum(*self.reward(batch.observation, action))
         if self.constrained:
-            penalty = self.multiplier.value
-            objective = (
-                objective - penalty * torch.maximum(*self.cost(batch.observation, action))
-            ) / (1 + penalty)
-        self.step_optimizer("actor", (alpha * log_prob - objective).mean(), runtime)
+            cost = torch.maximum(*self.cost(batch.observation, action))
+            actor_loss = self.constrained_actor_loss(log_prob, reward, cost, alpha)
+        else:
+            actor_loss = (alpha * log_prob - reward).mean()
+        self.step_optimizer("actor", actor_loss, runtime)
         for critic in critics:
             critic.requires_grad_(True)
         if cfg.tune_entropy:
@@ -102,6 +116,17 @@ class SAC(OffPolicyAlgorithm):
 
 class SACLagrangian(SAC):
     constrained = True
+    replay_config = SACLagrangianConfig
+
+    def constrained_actor_loss(self, log_prob, reward, cost, alpha):
+        return _lagrangian_actor_terms(
+            log_prob,
+            reward,
+            cost,
+            alpha,
+            self.multiplier.value,
+            self.config.scale_entropy_with_multiplier,
+        ).mean()
 
 
 def categorical_values(logits, reward, cost, alpha):
@@ -116,6 +141,7 @@ class CategoricalSACLagrangian(OffPolicyAlgorithm):
 
     capabilities = Capabilities((spaces.Discrete,), frozenset({"off_policy"}))
     constrained = True
+    replay_config = SACLagrangianConfig
 
     def setup(self, env_spec, config):
         super().setup(env_spec, config)
@@ -144,6 +170,18 @@ class CategoricalSACLagrangian(OffPolicyAlgorithm):
             return int(logits.argmax()), None
         return int(torch.distributions.Categorical(logits=logits).sample()), None
 
+    def actor_loss(self, logits, reward, cost, alpha):
+        log_prob = logits.log_softmax(-1)
+        terms = _lagrangian_actor_terms(
+            log_prob,
+            reward,
+            cost,
+            alpha,
+            self.multiplier.value,
+            self.config.scale_entropy_with_multiplier,
+        )
+        return (log_prob.exp() * terms).sum(-1).mean()
+
     def update(self, runtime, batch, step):
         cfg = self.config
         alpha = self.temperature.log_alpha.detach().exp()
@@ -170,14 +208,10 @@ class CategoricalSACLagrangian(OffPolicyAlgorithm):
             )
             self.step_optimizer(name, loss, runtime)
         logits = self.actor(batch.observation)
-        penalty = self.multiplier.value
         with torch.no_grad():
             reward = torch.minimum(*(net(batch.observation) for net in self.reward))
             cost = torch.maximum(*(net(batch.observation) for net in self.cost))
-        value, expected_cost = categorical_values(logits, reward / (1 + penalty), cost, alpha)
-        self.step_optimizer(
-            "actor", (-value + penalty * expected_cost / (1 + penalty)).mean(), runtime
-        )
+        self.step_optimizer("actor", self.actor_loss(logits, reward, cost, alpha), runtime)
         if cfg.tune_entropy:
             entropy = torch.distributions.Categorical(logits=logits.detach()).entropy()
             target_entropy = 0.98 * torch.tensor(float(self.actions.size)).log().item()

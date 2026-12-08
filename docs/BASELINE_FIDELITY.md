@@ -40,3 +40,12 @@ objective and stop rule, set `normalize_lagrangian=true` and
 [FOCOPS paper, §3.3](https://arxiv.org/html/2002.06506)
 · [Author implementation](https://github.com/ymzhang01/focops/blob/main/focops_main.py)
 · [OmniSafe](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/on_policy/first_order/focops.py)
+
+### SAC-Lagrangian actor scaling
+
+`scale_entropy_with_multiplier=true` divides the entire actor objective,
+including entropy, by `1 + multiplier` for Gaussian and categorical actions.
+`false` restores the earlier unscaled actor entropy. The unconstrained SAC
+actor, critic targets, and temperature objective retain their conventions.
+[Soft Actor-Critic](https://arxiv.org/abs/1812.05905)
+· [OmniSafe SAC-Lagrangian actor](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/off_policy/sac_lag.py)

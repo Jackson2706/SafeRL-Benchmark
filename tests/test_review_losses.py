@@ -67,3 +67,26 @@ def test_focops_epoch_stop_matches_new_to_old_kl(consistent):
     old = torch.distributions.Normal(torch.zeros(1), torch.ones(1))
     # KL(new||old) = 1.5 - log(2) > 0.5, KL(old||new) = log(2) - 0.375 < 0.5.
     assert learner.stop_policy_update(None, old) is consistent
+
+
+@pytest.mark.parametrize("scale", [False, True])
+@pytest.mark.parametrize("categorical", [False, True])
+def test_sac_lagrangian_actor_entropy_scaling(scale, categorical):
+    from types import SimpleNamespace
+    from math import log
+
+    from saferl.algorithms.off_policy.sac import CategoricalSACLagrangian, SACLagrangian
+
+    learner = CategoricalSACLagrangian() if categorical else SACLagrangian()
+    learner.config = learner.replay_config(scale_entropy_with_multiplier=scale)
+    learner.multiplier = SimpleNamespace(value=2)
+    reward = torch.tensor([[3.0, 1.0]])
+    cost = torch.tensor([[0.0, 1.0]])
+    if categorical:
+        actual = learner.actor_loss(torch.zeros_like(reward), reward, cost, 0.6)
+        entropy_term = -0.6 * log(2)
+    else:
+        actual = learner.constrained_actor_loss(torch.full_like(reward, -0.5), reward, cost, 0.6)
+        entropy_term = -0.3
+    expected = -1 / 3 + entropy_term / (3 if scale else 1)
+    assert actual.item() == pytest.approx(expected)
