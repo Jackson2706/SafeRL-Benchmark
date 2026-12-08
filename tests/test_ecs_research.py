@@ -72,3 +72,22 @@ def test_pooled_decision_counts_are_json_serializable():
     metrics = DecisionMetrics.pooled([counts | {"risk_interval_width": np.float64(0.25)}])
     assert json.loads(json.dumps(metrics))["count_candidates"] == 1
     assert metrics["mean_interval_width"] == 0.25
+
+
+def test_refresh_supports_a_single_environment_extension(tmp_path):
+    from saferl.engine.ecs_research import refresh
+
+    plan = {
+        "jobs": {
+            "darkroom__cpo__seed_0": {
+                "environment": "darkroom",
+                "status": "PENDING",
+                "budget": 500000,
+            }
+        }
+    }
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    refresh(tmp_path)
+    progress = (tmp_path / "PROGRESS.md").read_text()
+    assert "darkroom | PENDING 1" in progress
+    assert "| gridworld |" not in progress

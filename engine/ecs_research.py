@@ -230,6 +230,8 @@ def refresh(root):
         ]
         for domain in DOMAINS:
             rows = [job for job in plan["jobs"].values() if job["environment"] == domain]
+            if not rows:
+                continue
             statuses = sorted({job["status"] for job in rows})
             counts = ", ".join(f"{x} {sum(job['status'] == x for job in rows)}" for x in statuses)
             lines.append(f"| {domain} | {counts} | {max(job.get('steps', 0) for job in rows):,} |")
