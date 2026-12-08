@@ -201,6 +201,7 @@ class Runtime:
                 self._episode_index[lane] += 1
                 self._episode_cost[lane] = 0.0
                 self._episode_return[lane] = 0.0
+                self._episode_flags[lane] = dict.fromkeys(self._outcome_counts)
                 self._observations[lane] = env.reset(seed=self._episode_seed(lane))
             else:
                 env.load_state_dict(snapshot)

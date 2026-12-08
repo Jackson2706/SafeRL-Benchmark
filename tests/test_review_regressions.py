@@ -25,3 +25,21 @@ def test_dqn_syncs_after_target_interval_crossings(monkeypatch):
     for step in range(3, 61, 3):
         learner.update(runtime, batch, step)
     assert syncs == [12, 21, 30, 42, 51, 60]
+
+
+def test_inexact_runtime_restore_discards_abandoned_episode_flags():
+    from saferl.engine.runtime import Runtime
+
+    first = Runtime([GridWorld(horizon=4, hazard=(1, 1))], seed=0)
+    first.target = 4
+    first.collect(1)
+    first.collect(3)
+    saved = first.state_dict()
+    saved["environment"] = [None]
+
+    restored = Runtime([GridWorld(horizon=4, hazard=(1, 1))], seed=0)
+    assert not restored.load_state_dict(saved)
+    restored.target = 6
+    for _ in range(4):
+        restored.collect(0)
+    assert restored.training_episode_metrics()["physical_failure_rate"] == 0.0
