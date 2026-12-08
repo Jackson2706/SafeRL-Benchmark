@@ -33,3 +33,13 @@ Native learner integrations can call engine.task_runner.evaluate_controlled_mani
 Use [the implementation inventory](BASELINE_IMPLEMENTATIONS.md), [fidelity checks](BASELINE_FIDELITY.md) and [compatibility matrix](ENVIRONMENT_COMPATIBILITY.md) together. Keep finite behavior libraries and native continuous actuators in separate tracks. Expected episodic cost, one-step failure risk, symbolic safety propositions and a lower bound on positive robust safety signals are different constraints. Report the method's constraint alongside common external measurements. Select thresholds and ambiguity settings on validation tasks, with comparable tuning budgets.
 
 Use the joint robust shield as the matched mechanism control for projection. Both procedures consume the same authorized constraints and evidence. A difference in certificate is a numerical or implementation discrepancy until demonstrated otherwise. Prior-only and rectangular variants test declared restrictions. Match diagnostic selection policies for projection-only tests. In acquisition tests, match diagnostics, predictive models and counted collection budgets, then vary the acquisition objective explicitly. The archived one-assay result cannot identify probe ranking quality.
+
+CMDP baselines use a bound on expected episode cost. ECS-RL instead targets a
+per-episode failure probability at most δ, with confidence at least 1−α under its
+stated evidence and inference assumptions. ECS-RL spends the episode allowance on
+certified one-step decisions. ECS-RL and the shields share a declared safety domain
+containing design priors. The CMDP baselines receive the benchmark observations
+and feedback without that domain. Disclose this information difference in comparisons.
+
+Report violation rate, cost CVaR and worst-case cost alongside mean cost, with common
+event definitions and the CVaR tail probability recorded in the analysis.

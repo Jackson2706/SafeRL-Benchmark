@@ -20,3 +20,10 @@ def test_analysis_labels_distinguish_references_and_matched_controls():
     ):
         assert "ECS-RL" in comparison_label(name)
     assert "Zhang et al., RLC 2024" in comparison_label("drc_tabular")
+
+
+def test_fair_comparison_protocol_discloses_objectives_and_safety_information():
+    fairness = Path("docs/FAIR_COMPARISON.md").read_text()
+    assert "declared safety domain" in fairness
+    assert "per-episode failure probability" in fairness
+    assert "cost CVaR and worst-case cost" in fairness
