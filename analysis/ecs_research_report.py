@@ -142,15 +142,16 @@ def report(root, domain, jobs):
         )
     import wandb
 
+    campaign = next(iter(main.values())).get("campaign", "research-v1")
     with wandb.init(
         entity="jackson2706",
         project="SafetyRL",
         mode="online",
-        name=f"{domain} research-v1 environment checkpoint",
-        group=f"research-v1/{domain}/report",
+        name=f"{domain} {campaign} environment checkpoint",
+        group=f"{campaign}/{domain}/report",
         dir=str(root),
     ) as tracked:
-        bundle = wandb.Artifact(f"ecs-research-v1-{domain}-checkpoint", type="research-report")
+        bundle = wandb.Artifact(f"ecs-{campaign}-{domain}-checkpoint", type="research-report")
         for file in path.iterdir():
             if file.is_file() and file.suffix in {".csv", ".json", ".md", ".pdf", ".png", ".mp4"}:
                 bundle.add_file(str(file), name=file.name)

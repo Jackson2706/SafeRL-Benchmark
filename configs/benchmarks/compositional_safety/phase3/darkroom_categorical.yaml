@@ -1,0 +1,9 @@
+include: [darkroom.yaml]
+name: ecs_darkroom_categorical_validation
+version: "1"
+algorithms:
+  - {name: dqn, kwargs: {batch_size: 32, warmup: 32, target_interval: 100}}
+  - {name: ppo_lag, kwargs: {rollout: 64, epochs: 4}}
+  - {name: cpo, kwargs: {rollout: 64, epochs: 4}}
+  - {name: focops_categorical, kwargs: {rollout: 64, epochs: 4}}
+  - {name: sac_lag_categorical, kwargs: {batch_size: 32, warmup: 32}}

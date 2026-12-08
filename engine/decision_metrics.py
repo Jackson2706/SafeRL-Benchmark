@@ -122,7 +122,9 @@ class DecisionMetrics:
         if "count_candidates" not in rows[0]:
             return {}
         totals = {
-            key: sum(row.get(key, 0) for row in rows) for key in rows[0] if key.startswith("count_")
+            key: sum(int(row.get(key, 0)) for row in rows)
+            for key in rows[0]
+            if key.startswith("count_")
         }
 
         def rate(num, denom):
@@ -140,7 +142,8 @@ class DecisionMetrics:
             ),
             "unresolved_decision_rate": rate("unresolved_decisions", "decision_steps"),
             "mean_interval_width": sum(
-                (row["risk_interval_width"] or 0) * row["count_candidates"] for row in rows
+                float(row["risk_interval_width"] or 0) * int(row["count_candidates"])
+                for row in rows
             )
             / candidates
             if candidates

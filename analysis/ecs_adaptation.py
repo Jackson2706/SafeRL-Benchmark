@@ -67,28 +67,32 @@ def certification_trace(decisions):
     return result
 
 
-def run(root, config):
+def run(root, config, *, checkpoints=None):
     root = Path(root)
-    selected = json.loads((root / "final_manifest.json").read_text())
+    if checkpoints is None:
+        selected = json.loads((root / "final_manifest.json").read_text())
+        checkpoints = [
+            directory / "checkpoints" / f"step-{selected['budget']}.pt"
+            for directory in sorted((root / "runs").glob("*/*/ecs_rl/seed-*"))
+        ]
     output = root / "acquisition"
     output.mkdir(exist_ok=True)
     cfg = make_config(config)
     summaries, episode_frames = [], []
     variant_root = output / "policy_variants"
     variant_root.mkdir(exist_ok=True)
-    for run_dir in sorted((root / "runs").glob("*/*/ecs_rl/seed-*")):
-        base_checkpoint = run_dir / "checkpoints" / f"step-{selected['budget']}.pt"
+    for base_checkpoint in checkpoints:
         original = load(base_checkpoint)
         for name, acquisition in STRATEGIES.items():
             seed = original["seed"]
             variant = variant_root / f"{name}-seed{seed}.pt"
             run_output = output / f"{name}-seed{seed}"
-            if not run_output.exists():
+            if not (run_output / "summary.json").is_file():
                 state = deepcopy(original)
                 method_config = state["config"]["algorithms"][state["algorithm_index"]]["kwargs"]
                 method_config["acquisition"] = acquisition
                 save(variant, state)
-                evaluate_task_checkpoint(variant, cfg, run_output, "cpu", trace=True)
+                evaluate_task_checkpoint(variant, cfg, run_output, original["device"], trace=True)
                 variant.unlink()
             summary_path = run_output / "summary.json"
             provenance = json.loads(summary_path.read_text())

@@ -48,3 +48,27 @@ def test_blocker_audit_distinguishes_adaptation_from_missing_implementation():
         blocker({"environment": "halfcheetah", "algorithm": "runtime_composition_ps"})[0]
         == "SCIENTIFICALLY_UNSUPPORTED"
     )
+
+
+def test_pooled_decision_counts_are_json_serializable():
+    import numpy as np
+
+    from saferl.engine.decision_metrics import DecisionMetrics
+
+    counts = {
+        f"count_{key}": np.int64(1)
+        for key in (
+            "candidates",
+            "covered",
+            "oracle",
+            "false_certified",
+            "oracle_certified",
+            "safe",
+            "infeasible",
+            "decision_steps",
+            "unresolved_decisions",
+        )
+    }
+    metrics = DecisionMetrics.pooled([counts | {"risk_interval_width": np.float64(0.25)}])
+    assert json.loads(json.dumps(metrics))["count_candidates"] == 1
+    assert metrics["mean_interval_width"] == 0.25

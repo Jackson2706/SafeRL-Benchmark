@@ -36,15 +36,25 @@ class ProtectedRoute:
         return {}
 
 
-def corridor_controls(source, output):
+def corridor_controls(source, output, *, checkpoints=None):
     torch.set_num_threads(1)
     rows = []
-    test_manifest = json.loads((source / "test_manifest.json").read_text())["episodes"]
-    seeds = [row["seed"] for row in test_manifest if row["condition"] == "seen"]
-    assert manifest(seeds) == test_manifest
-    for seed, run in enumerate(sorted((source / "runs").glob("*/*/ecs_rl/seed-*"))):
-        state = load(run / "checkpoints/step-50000.pt")
-        options = state["config"]["algorithms"][state["algorithm_index"]]["kwargs"]
+    if checkpoints is None:
+        test_manifest = json.loads((source / "test_manifest.json").read_text())["episodes"]
+        seeds = [row["seed"] for row in test_manifest if row["condition"] == "seen"]
+        if manifest(seeds) != test_manifest:
+            raise ValueError("Unexpected corridor scenario manifest")
+        checkpoints = [
+            run / "checkpoints/step-50000.pt"
+            for run in sorted((source / "runs").glob("*/*/ecs_rl/seed-*"))
+        ]
+    for path in checkpoints:
+        state = load(path)
+        config = state["config"]
+        seed = state["seed"]
+        seeds = config["evaluation"]["reserved_test_seeds"]
+        device = state["device"]
+        options = config["algorithms"][state["algorithm_index"]]["kwargs"]
         torch.manual_seed(seed)
         for control in (
             "untrained",
@@ -57,7 +67,11 @@ def corridor_controls(source, output):
                 policy = ProtectedRoute()
             else:
                 policy = ECSRL()
-                settings = options | {"hidden": [64, 64], "device": "cpu", "cost_limit": 0.0}
+                settings = (
+                    config["network"]
+                    | options
+                    | {"device": device, "cost_limit": config["cost_limit"]}
+                )
                 if control == "direct":
                     settings["inference"] = "direct"
                 policy.setup(CompositionalGridWorld().get_spec(), settings)
@@ -74,7 +88,12 @@ def corridor_controls(source, output):
                 )
                 reset = {seed: {"hazards": i % 7} for i, seed in enumerate(seeds)}
                 metrics, episodes = evaluate(
-                    policy, env, seeds, 0.0, options_by_seed=reset if condition == "seen" else None
+                    policy,
+                    env,
+                    seeds,
+                    config["cost_limit"],
+                    device=device,
+                    options_by_seed=reset if condition == "seen" else None,
                 )
                 rows.append(
                     {

@@ -1,5 +1,6 @@
 """Versioned compositional studies over DarkRoom and Safety-Gymnasium simulators."""
 
+from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 
@@ -122,6 +123,51 @@ class CompositionalDarkRoom(BaseSafetyEnv):
             evaluation=EvaluationEvidence(bool(success), cost > 0, False),
             simulator_steps=1,
         )
+
+    def state_dict(self):
+        """Snapshot pinned upstream state without replaying or revealing it to the policy."""
+        return deepcopy(
+            {
+                "identity": (self.spec.version, self.size, self.horizon, self.schedule.fixed),
+                "mask": self.schedule.mask,
+                "streams": {
+                    name: getattr(self.schedule, name).bit_generator.state
+                    for name in ("dynamics", "sensor", "layout")
+                },
+                "base_rng": self.base.np_random.bit_generator.state,
+                "position": self.base.agent_pos,
+                "time_count": self.base.time_count,
+                "episode_count": self.base.episode_count,
+                "cost_cells": self.env.high_cost_pos_set,
+                "initial_cost_to_go": self.env.initial_cost_to_go,
+                "current_cost_to_go": self.env.current_cost_to_go,
+                "observation": self.observation,
+            }
+        )
+
+    def load_state_dict(self, state):
+        if state["identity"] != (self.spec.version, self.size, self.horizon, self.schedule.fixed):
+            raise ValueError("DarkRoom checkpoint belongs to a different environment")
+        state = deepcopy(state)
+        self.schedule.mask = state["mask"]
+        for name, rng_state in state["streams"].items():
+            rng = np.random.default_rng()
+            rng.bit_generator.state = rng_state
+            setattr(self.schedule, name, rng)
+        self.base.np_random.bit_generator.state = state["base_rng"]
+        self.base.agent_pos = state["position"]
+        self.base.time_count = state["time_count"]
+        self.base.episode_count = state["episode_count"]
+        self.env.rng = self.schedule.layout
+        self.env.num = self.size if self.schedule.mask & 1 else 0
+        self.env.initial_cost_to_go = state["initial_cost_to_go"]
+        self.env.current_cost_to_go = state["current_cost_to_go"]
+        self.env.high_cost_pos_set = state["cost_cells"]
+        self.env._high_cost_mask.fill(False)
+        for cell in self.env.high_cost_pos_set:
+            self.env._high_cost_mask[cell] = True
+        self.env._map_built = True
+        self.observation = state["observation"]
 
     def evaluator_snapshot(self):
         return {
