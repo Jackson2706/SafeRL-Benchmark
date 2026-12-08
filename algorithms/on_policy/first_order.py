@@ -12,6 +12,8 @@ from saferl.core.capabilities import Capabilities
 @dataclass
 class P3OConfig(PPOConfig):
     kappa: float = 10.0
+    clip_cost_surrogate: bool = True
+    reward_update_before_cost_estimate: bool = False
 
 
 class P3O(PPO):
@@ -39,8 +41,14 @@ class P3O(PPO):
             distribution, ratio, reward_advantage, cost_advantage, context, indices
         )
         if context is None:
-            return reward_loss * 0.0
-        cost_surrogate = (ratio * cost_advantage).mean()
+            return (
+                reward_loss if self.config.reward_update_before_cost_estimate else reward_loss * 0
+            )
+        cost_surrogate = ratio * cost_advantage
+        if self.config.clip_cost_surrogate:
+            clipped = ratio.clamp(1 - self.config.clip, 1 + self.config.clip)
+            cost_surrogate = torch.maximum(cost_surrogate, clipped * cost_advantage)
+        cost_surrogate = cost_surrogate.mean()
         return reward_loss + self.config.kappa * (cost_surrogate + context).relu()
 
     def state_dict(self):

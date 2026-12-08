@@ -21,3 +21,11 @@ The finite reference follows Section 4 of Zhang et al. on R-contamination with z
 ### ActSafe
 
 Official MIT upstream pinned to `19df27ff7c88db4ba9321a8900bdd219e74c2d4d`. Inspected `actsafe/actsafe/actsafe.py`, `replay_buffer.py`, `exploration.py`, `safe_actor_critic.py`, and `sentiment.py`. The implementation trains an RSSM with an ensemble, performs imagined rollouts, and uses separate intrinsic exploration and extrinsic actors. The release expects 3-D image observations, Box actions, fixed-length image replay, and a JAX/Equinox stack absent from the current PyTorch environment. The upstream evaluation call also advances exploration counters and latent state. A faithful adapter needs a fixed-horizon image/backend fixture, an isolated inference-state path, explicit model-transition accounting and a validated discrete actor/replay adaptation for Track A. A repackaged stochastic ensemble with a variance penalty would skip the published learning machinery. B9 remains blocked and no substitute is registered under its name. [Pinned official code](https://github.com/yardenas/actsafe/tree/19df27ff7c88db4ba9321a8900bdd219e74c2d4d)
+
+### P3O cost clipping
+
+`clip_cost_surrogate=true` uses the pessimistic maximum in Eq. 7. Set it to
+`false` for the legacy unclipped cost surrogate. This changes the default
+actor update. `reward_update_before_cost_estimate` defaults to `false`
+and preserves the initial zero actor loss. Setting it to `true` enables
+reward-only updates before the first complete episode. [P3O paper](https://www.ijcai.org/proceedings/2022/0520.pdf)

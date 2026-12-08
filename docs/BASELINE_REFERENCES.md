@@ -26,8 +26,12 @@ Projected multiplier and PID baselines reference the safety benchmark and PID pa
 | CPO | Maximizes the local reward surrogate subject to a linearized cost bound and a Fisher-norm trust region. Uses conjugate gradients, an infeasible recovery step, and empirical KL/cost backtracking. | target_kl, fisher_damping, cg_iterations, backtrack |
 | PCPO | Takes a natural reward improvement step and projects onto the linearized cost half-space in the KL metric. Applies empirical KL/cost backtracking. This implements the KL projection variant. | target_kl, fisher_damping, cg_iterations, backtrack |
 | FOCOPS | Optimizes a KL-regularized importance-weighted Lagrangian advantage with a detached per-state KL mask and epoch-level KL stopping. Accepts continuous actions. | temperature, kl_mask, target_kl, multiplier_lr |
-| P3O | Adds κ times the positive part of the importance-weighted cost advantage plus the current cost excess to the clipped PPO reward loss. Waits for an episode cost estimate before applying the actor loss. | kappa, clip, cost_limit |
+| P3O | Adds κ times the positive part of the pessimistically clipped cost advantage plus the current cost excess to the clipped PPO reward loss. Waits for an episode cost estimate before applying the actor loss. | kappa, clip, cost_limit, clip_cost_surrogate, reward_update_before_cost_estimate |
 
 The trust-region methods use separate policy and value encoders. CPO, PCPO and P3O accept discrete and bounded continuous actions. All four use the shared MLP defaults and benchmark's raw episode cost threshold. These implementations have CPU and local numerical checks and still require full scientific validation. [CPO](https://proceedings.mlr.press/v70/achiam17a.html), [PCPO](https://arxiv.org/abs/2010.03152), [FOCOPS](https://arxiv.org/abs/2002.06506), [P3O](https://www.ijcai.org/proceedings/2022/0520.pdf)
 
 Phase II source and checkpoint provenance are in the [source manifest](references/SOURCE_MANIFEST.md). The [validation matrix](VALIDATION_MATRIX.md) records which published Safe ICRL and Meta-RL pairs have executable, tested or pending integrations.
+
+P3O uses the pessimistic clipped cost term by default (`clip_cost_surrogate=true`).
+`reward_update_before_cost_estimate=false` preserves the benchmark warm-start
+convention. [P3O, Eqs. 5–7](https://www.ijcai.org/proceedings/2022/0520.pdf)
