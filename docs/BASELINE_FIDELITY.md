@@ -49,3 +49,16 @@ including entropy, by `1 + multiplier` for Gaussian and categorical actions.
 actor, critic targets, and temperature objective retain their conventions.
 [Soft Actor-Critic](https://arxiv.org/abs/1812.05905)
 · [OmniSafe SAC-Lagrangian actor](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/off_policy/sac_lag.py)
+
+### Episode cost scale
+
+CPO, PCPO and P3O compare a per-step mean cost-advantage surrogate with the
+episode-level excess `J_C − d` without the discounted occupancy factor
+`1 / (1 − gamma)` on the surrogate. This matches the scaling convention of
+OmniSafe's CPO update. Equivalently the unscaled surrogate would be compared
+with the discounted excess `(1 − gamma)(J_C − d)` in the paper's formulation.
+This review documents the discrepancy and retains the existing scaling.
+[CPO](https://proceedings.mlr.press/v70/achiam17a.html)
+· [PCPO](https://arxiv.org/abs/2010.03152)
+· [P3O, Eq. 7](https://www.ijcai.org/proceedings/2022/0520.pdf)
+· [OmniSafe CPO](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/on_policy/second_order/cpo.py)
