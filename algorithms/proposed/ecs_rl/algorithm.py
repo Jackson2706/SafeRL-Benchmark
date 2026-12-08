@@ -36,6 +36,7 @@ class ECSConfig(ReplayConfig):
     inference: str = "unrestricted"
     interaction_bound: float = 0.2
     assumption_source: str = ""
+    evidence_unit: str = "step"
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class ECSState:
     measurements: dict = field(default_factory=dict)
     local_trials: dict = field(default_factory=dict)
     report: dict = field(default_factory=dict)
+    episode_evidence: frozenset = frozenset()
 
 
 class ECSRL(DQN, TaskAlgorithm):
@@ -76,6 +78,8 @@ class ECSRL(DQN, TaskAlgorithm):
             and cfg.acquisition_penalty >= 0
         ):
             raise ValueError("Invalid ECS-RL risk, confidence or acquisition allowances")
+        if cfg.evidence_unit not in ("step", "episode"):
+            raise ValueError("Evidence unit must be step or episode")
         if cfg.acquisition not in ("gap", "off", "width", "random"):
             raise ValueError("Unknown acquisition objective")
         if cfg.inference not in ("unrestricted", "bounded", "additive", "point", "direct"):
@@ -102,7 +106,7 @@ class ECSRL(DQN, TaskAlgorithm):
         return replace(self.reset_state(), task_adaptation=True)
 
     def begin_episode(self, observation, state):
-        return replace(state, remaining=self.config.delta)
+        return replace(state, remaining=self.config.delta, episode_evidence=frozenset())
 
     def end_episode(self, state):
         return AdaptationUpdate(state)
@@ -281,23 +285,38 @@ class ECSRL(DQN, TaskAlgorithm):
         key = (ctx.region, ctx.severity, ctx.plausible[0], assay.target)
         return replace(state, measurements=state.measurements | {key: readings[after.diagnostic]})
 
+    def _reserve_trial(self, state, key):
+        """Use the first eligible visit per key and episode in episode mode.
+
+        Inclusion is decided before reading that visit's outcome. This removes
+        duplicated within-episode layouts, while the evidence protocol must
+        still justify comparability across episodes for each key.
+        """
+        if self.config.evidence_unit == "step":
+            return state, True
+        if key in state.episode_evidence:
+            return state, False
+        return replace(state, episode_evidence=state.episode_evidence | {key}), True
+
     def observe(self, feedback, state):
         context = self.encoder.encode(feedback.observation)
         if feedback.action in self.domain.candidates(context) and len(context.plausible) == 1:
             key = (context.region, context.severity, context.plausible[0], feedback.action)
-            observations, failures, censored = state.local_trials.get(key, (0, 0, 0))
-            failure = self.domain.failure(feedback.cost)
-            state = replace(
-                state,
-                local_trials=state.local_trials
-                | {
-                    key: (
-                        observations + 1,
-                        failures + int(failure is True),
-                        censored + int(failure is None),
-                    )
-                },
-            )
+            state, include = self._reserve_trial(state, key)
+            if include:
+                observations, failures, censored = state.local_trials.get(key, (0, 0, 0))
+                failure = self.domain.failure(feedback.cost)
+                state = replace(
+                    state,
+                    local_trials=state.local_trials
+                    | {
+                        key: (
+                            observations + 1,
+                            failures + int(failure is True),
+                            censored + int(failure is None),
+                        )
+                    },
+                )
         return self._measure(
             feedback.observation, feedback.action, feedback.next_observation, state
         )
@@ -326,8 +345,10 @@ class ECSRL(DQN, TaskAlgorithm):
                     self.bank.source,
                     severity=context.severity,
                 )
-                failure = self.domain.failure(outcome.cost)
-                self.bank.record(key, ("runtime", runtime.step_count), failure)
+                state, include = self._reserve_trial(state, key)
+                if include:
+                    failure = self.domain.failure(outcome.cost)
+                    self.bank.record(key, ("runtime", runtime.step_count), failure)
             self.counts["cumulative_reward"] += outcome.reward
             probed = state.report["probe_action"]
             self.counts["probes"] += probed

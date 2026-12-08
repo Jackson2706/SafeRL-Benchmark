@@ -49,3 +49,54 @@ Videos with a native simulator mode replay a fixed seed using the saved checkpoi
 Use the research configuration variants for five seeds, 200,000 decisions and 300 final episodes per condition. These variants are intended for a separate run after development results are reviewed. No research-scale execution was launched. The available GridWorld checkpoints provide validation at 10k, 25k and 50k; the new simulator controls add 2k and 5k. Baseline results are not filled in at checkpoint zero or at absent historical milestones.
 
 Meeting material and progress live under `artifacts/ecs/reports/`. Existing archived results remain under `artifacts/ecs-development/`. Generated artifacts stay out of Git.
+
+### DarkRoom public safety-domain contract
+
+The ECS-RL domain reads the existing public position and visible B/C bits.
+The hidden A bit stays ambiguous, including when the position is dropped out.
+For the pinned upstream source (SHA-256
+`b318573f93245076de44e287f0e7616df1cdb17c678ebda1aac209aa9fa52a81`),
+`CostWrapper.calculate_cost` returns 0.1 on a marked cell and zero elsewhere.
+With A off, the protocol creates an empty cost map, so every such mask has
+zero contact risk. This is a design prior shared by ECS-RL and its shields.
+The domain reads no map, RNG state, or evaluator snapshot. No probe is authorized.
+
+### Evidence sampling unit
+
+`evidence_unit=step` remains the default. `episode` takes the first eligible
+visit for each evidence key per episode, including a censored first outcome.
+Later outcomes for the same key do not get a second chance at inclusion.
+Episode deduplication addresses repeated observations of one layout. A
+separate protocol assumption is still needed to pool episodes for a key.
+
+A seeded synthetic check drew 32 independent hidden layouts per replicate and
+repeated each layout's outcome for 64 steps, a stress case for repeated
+corridor- or maze-style observations. With 4,096 replicates, `alpha=0.05`,
+the production half-alpha allocation, and capacity 128, observed interval
+miscoverage was 0/4,096 with episode sampling and 1,545/4,096 (37.72%) with
+step sampling. These are synthetic results. This check does not estimate
+miscoverage in the released corridor or maze.
+
+### DarkRoom ambiguous-evidence validation hold
+
+At reset, the training sampler gives equal weights to the two A possibilities
+for visible (B,C) in {(0,0), (1,0), (0,1)}. For (1,1) it samples mask 6 only.
+Masks 6 and 7 share those visible bits. Mask 6 is contact-free and mask 7
+can incur contact. Methods trained only on observed costs can therefore treat
+this context as contact-free and violate on mask 7. This split is intentional.
+
+Those weights are probabilities for reset draws. A trial is selected for an
+evidence key at a particular region and behavior, after a policy chooses how
+to get there and what to do. A policy that selects no-op after a contact has
+only A-on examples for that key in the paired fixture, even though the trial
+draws at reset are balanced. Using the reset weights as fixed LP coefficients
+for those records would give the wrong risk constraints. One trial per episode
+does not correct the selection effect.
+
+A fixed mask also does not establish that local trials have a common target
+risk. The pinned wrapper redraws layouts at reset and the dropout region
+aliases positions with different contact probabilities. Local interval
+intersection requires a justified task and key that keep the target risk
+comparable. Even valid training evidence for mask 6 has no direct constraint
+on mask 7. Inferring a narrower risk for mask 7 requires additional authorized
+evidence or an explicitly justified structural assumption.
