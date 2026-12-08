@@ -9,7 +9,7 @@ import pandas as pd
 import torch
 
 from saferl.analysis.ecs_checkpoint import ProtectedRoute
-from saferl.analysis.ecs_development import COLORS, LABELS, seed_statistics
+from saferl.analysis.ecs_development import COLORS, LABELS, comparison_label, seed_statistics
 from saferl.analysis.ecs_simulator_report import _curves
 from saferl.config import environment_factory, make_config, registries
 from saferl.core.compositional import CROSS
@@ -114,7 +114,7 @@ def inspect(root):
     training = training[training.method.isin(complete.method)]
     training.to_csv(output / "training.csv", index=False)
     for index, name in enumerate(complete.method.unique()):
-        LABELS.setdefault(name, name)
+        LABELS.setdefault(name, comparison_label(name))
         COLORS.setdefault(name, f"C{index % 10}")
     _curves(
         training,

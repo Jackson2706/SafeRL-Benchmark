@@ -21,3 +21,44 @@ The finite reference follows Section 4 of Zhang et al. on R-contamination with z
 ### ActSafe
 
 Official MIT upstream pinned to `19df27ff7c88db4ba9321a8900bdd219e74c2d4d`. Inspected `actsafe/actsafe/actsafe.py`, `replay_buffer.py`, `exploration.py`, `safe_actor_critic.py`, and `sentiment.py`. The implementation trains an RSSM with an ensemble, performs imagined rollouts, and uses separate intrinsic exploration and extrinsic actors. The release expects 3-D image observations, Box actions, fixed-length image replay, and a JAX/Equinox stack absent from the current PyTorch environment. The upstream evaluation call also advances exploration counters and latent state. A faithful adapter needs a fixed-horizon image/backend fixture, an isolated inference-state path, explicit model-transition accounting and a validated discrete actor/replay adaptation for Track A. A repackaged stochastic ensemble with a variance penalty would skip the published learning machinery. B9 remains blocked and no substitute is registered under its name. [Pinned official code](https://github.com/yardenas/actsafe/tree/19df27ff7c88db4ba9321a8900bdd219e74c2d4d)
+
+### P3O cost clipping
+
+`clip_cost_surrogate=true` uses the pessimistic maximum in Eq. 7. Set it to
+`false` for the legacy unclipped cost surrogate. This changes the default
+actor update. `reward_update_before_cost_estimate` defaults to `false`
+and preserves the initial zero actor loss. Setting it to `true` enables
+reward-only updates before the first complete episode. [P3O paper](https://www.ijcai.org/proceedings/2022/0520.pdf)
+
+### FOCOPS advantage and KL direction
+
+Both action-space variants default to `normalize_lagrangian=false` and
+`consistent_kl_direction=true`. This uses the original unnormalized advantage
+and KL(new‖old) for both masking and epoch stopping. To reproduce the previous
+objective and stop rule, set `normalize_lagrangian=true` and
+`consistent_kl_direction=false`. OmniSafe uses these legacy conventions.
+[FOCOPS paper, §3.3](https://arxiv.org/html/2002.06506)
+· [Author implementation](https://github.com/ymzhang01/focops/blob/main/focops_main.py)
+· [OmniSafe](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/on_policy/first_order/focops.py)
+
+### SAC-Lagrangian actor scaling
+
+`scale_entropy_with_multiplier=true` divides the entire actor objective,
+including entropy, by `1 + multiplier` for Gaussian and categorical actions.
+`false` restores the earlier unscaled actor entropy. The unconstrained SAC
+actor, critic targets, and temperature objective retain their conventions.
+[Soft Actor-Critic](https://arxiv.org/abs/1812.05905)
+· [OmniSafe SAC-Lagrangian actor](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/off_policy/sac_lag.py)
+
+### Episode cost scale
+
+CPO, PCPO and P3O compare a per-step mean cost-advantage surrogate with the
+episode-level excess `J_C − d` without the discounted occupancy factor
+`1 / (1 − gamma)` on the surrogate. This matches the scaling convention of
+OmniSafe's CPO update. Equivalently the unscaled surrogate would be compared
+with the discounted excess `(1 − gamma)(J_C − d)` in the paper's formulation.
+This review documents the discrepancy and retains the existing scaling.
+[CPO](https://proceedings.mlr.press/v70/achiam17a.html)
+· [PCPO](https://arxiv.org/abs/2010.03152)
+· [P3O, Eq. 7](https://www.ijcai.org/proceedings/2022/0520.pdf)
+· [OmniSafe CPO](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/on_policy/second_order/cpo.py)

@@ -47,5 +47,5 @@ class DQN(OffPolicyAlgorithm):
             )
         chosen = self.q(batch.observation).gather(1, batch.action[:, None]).squeeze(1)
         self.step_optimizer("q", F.smooth_l1_loss(chosen, target), runtime)
-        if step % self.config.target_interval == 0:
+        if step % self.config.target_interval < self.config.update_interval:
             update_target(self.target, self.q, 1.0)
