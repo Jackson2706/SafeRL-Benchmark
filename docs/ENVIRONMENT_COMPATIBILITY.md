@@ -52,3 +52,13 @@ checkpoints on separate ID and ABC test scenarios.
 Run the DarkRoom-specific checks with
 `ECS_DARKROOM_SOURCE=/path/to/pinned/darkroom.py python -m pytest -q tests/test_darkroom_baselines.py`.
 Set `ECS_TEST_DEVICE=cuda:0` to exercise the same integration tests on CUDA.
+
+### Native continuous ActSafe
+
+The preflight checks the pinned upstream revision, backend dependencies,
+continuous Box actions, and the three-dimensional public image observation
+required by the official constructor. Current Point, Car, and HalfCheetah
+configurations use public flat observations. The benchmark environment also
+lacks the required official-agent counted bridge and an isolated inference
+state adapter. These three cells remain gated. Their eventual image-based
+continuous track must be reported separately from the finite-action track.
