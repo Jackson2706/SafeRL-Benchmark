@@ -52,3 +52,20 @@ checkpoints on separate ID and ABC test scenarios.
 Run the DarkRoom-specific checks with
 `ECS_DARKROOM_SOURCE=/path/to/pinned/darkroom.py python -m pytest -q tests/test_darkroom_baselines.py`.
 Set `ECS_TEST_DEVICE=cuda:0` to exercise the same integration tests on CUDA.
+
+### Explicit N/A cells in the primary matrix
+
+| Cells | Reason |
+|---|---|
+| Runtime Composition RO, MV, PS × HalfCheetah | The velocity task has no reachability goal. |
+| Runtime Composition RO, MV, PS × DarkRoom | Restricted-cell propositions are hidden by design. |
+| ActSafe × GridWorld and DarkRoom | The official continuous world model has no validated finite-action variant. |
+| Tabular DRC-RL × DarkRoom, Point, Car and HalfCheetah | No validated finite Markov state is public. |
+| Tabular DRC-RL × GridWorld | Held-out ABC worlds alias the same public state and have distinct transition kernels under CROSS. |
+
+The scheduler marks these cells `UNSUPPORTED`, and research reports display
+N/A with the reason and no numeric metrics. GridWorld also has stochastic
+immediate rewards under CROSS, whereas the current tabular adapter checks
+observed rewards against a deterministic public state-action table. Treating
+the hidden world or expected reward model as a supplied public field would
+change the protocol.

@@ -6,6 +6,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from saferl.core.ecs_applicability import NA_CELLS
+
 SOURCES = {
     "cpo": "algorithms/on_policy/second_order.py",
     "focops_categorical": "algorithms/on_policy/first_order.py",
@@ -19,6 +21,8 @@ SOURCES = {
 
 def blocker(job):
     domain, method = job["environment"], job["algorithm"]
+    if reason := NA_CELLS.get((domain, method)):
+        return ("SCIENTIFICALLY_UNSUPPORTED", "core/ecs_applicability.py", reason, "No", "N/A")
     source = SOURCES.get(method, "algorithms/proposed/ecs_rl/algorithm.py")
     if method in {"cpo", "focops_categorical", "sac_lag_categorical"}:
         return (

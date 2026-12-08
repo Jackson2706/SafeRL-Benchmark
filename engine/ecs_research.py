@@ -13,6 +13,7 @@ from filelock import FileLock
 from omegaconf import OmegaConf
 
 from saferl.config import make_config
+from saferl.core.ecs_applicability import NA_CELLS
 from saferl.engine import checkpoint
 from saferl.engine.devices import resolve_device
 from saferl.engine.ecs_experiment import evaluate_case, manifest
@@ -53,6 +54,8 @@ PLUGIN = "saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL"
 
 
 def _blocked(domain, method):
+    if reason := NA_CELLS.get((domain, method)):
+        return reason
     if method == "actsafe":
         return "Official ActSafe backend and validated shared-action adaptation unavailable"
     if method == "drc_tabular":
@@ -167,7 +170,13 @@ def prepare(root, campaign="research-v1", device="cpu"):
                     "git_revision": revision,
                     "phase": kind,
                     "track": "finite",
-                    "status": "BLOCKED" if blocked else "PENDING",
+                    "status": (
+                        "UNSUPPORTED"
+                        if (domain, method) in NA_CELLS
+                        else "BLOCKED"
+                        if blocked
+                        else "PENDING"
+                    ),
                     "reason": blocked,
                 }
                 if not blocked:

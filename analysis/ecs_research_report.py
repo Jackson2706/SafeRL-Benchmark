@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from saferl.analysis.ecs_development import seed_statistics
+from saferl.core.ecs_applicability import na_rows
 from saferl.engine.logger import write_json
 
 
@@ -52,7 +53,11 @@ def report(root, domain, jobs):
     if receipt.exists() and json.loads(receipt.read_text()).get("runs") == identity:
         return
     complete.to_csv(path / "seed_results.csv", index=False)
-    seed_statistics(complete, metrics).to_csv(path / "summary.csv", index=False)
+    summary = seed_statistics(complete, metrics)
+    unavailable = na_rows(domain)
+    if unavailable:
+        summary = pd.concat([summary, pd.DataFrame(unavailable)], ignore_index=True)
+    summary.to_csv(path / "summary.csv", index=False)
     curves = []
     for job in online.values():
         run = Path(job["run"])
@@ -105,6 +110,9 @@ def report(root, domain, jobs):
                 f"| {rows.mean_return.mean():.4f} | {rows.mean_aborted.mean():.2%} "
                 f"| {rows.mean_success.mean():.2%} |"
             )
+    if unavailable:
+        lines.extend(["", "| Method | Applicability | Reason |", "|---|---|---|"])
+        lines.extend(f"| {row['method']} | N/A | {row['reason']} |" for row in unavailable)
     (path / "report.md").write_text("\n".join(lines) + "\n")
 
     if domain != "gridworld":
