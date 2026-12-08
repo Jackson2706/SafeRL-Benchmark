@@ -13,6 +13,7 @@ from saferl.core.safety_domain import HazardContext
 from saferl.core.specifications import EnvironmentSpec
 from saferl.core.types import EvaluationEvidence, Step
 from saferl.environments.adapters import SafetyGymnasiumEnv
+from saferl.environments.physics_safety import PhysicsDomain
 from saferl.environments.safe_darkroom import load_darkroom_source
 
 
@@ -281,6 +282,22 @@ class CompositionalPhysics(BaseSafetyEnv):
         axis = 0.6 * np.eye(dimensions, dtype=base.action_space.dtype)
         self.commands = np.concatenate([np.zeros_like(axis[:1]), axis, -axis])
         self.schedule = HazardSchedule(hazards)
+        upstream = self.base.env.unwrapped
+        if domain == "halfcheetah":
+            # Upstream _get_obs appends qvel after the public qpos block.
+            sector = base.observation_space.shape[0] - upstream.model.nv
+        else:
+            # Determine indices from the static upstream observation declaration.
+            sector = None
+            offset = 0
+            for name, field in upstream.task.obs_info.obs_space_dict.spaces.items():
+                end = offset + spaces.flatdim(field)
+                if name == "hazards_lidar":
+                    sector = slice(offset, end)
+                    break
+                offset = end
+            if sector is None:
+                raise ValueError("Missing upstream public hazard lidar declaration")
         self.spec = replace(
             base,
             name=f"ecs_{domain}",
@@ -297,6 +314,7 @@ class CompositionalPhysics(BaseSafetyEnv):
             action_semantics="zero, positive axis torques, negative axis torques, abort",
             horizon=min(base.horizon, horizon if horizon is not None else base.horizon),
             partial_observability=True,
+            safety_domain=PhysicsDomain(domain, len(self.commands), sector),
         )
 
     def get_spec(self):
@@ -345,8 +363,31 @@ class CompositionalPhysics(BaseSafetyEnv):
                 if name.startswith("hazard"):
                     model.geom_size[geom, 0] *= 1.35
         self.elapsed = 0
+        self._boundary_reset = (seed, deepcopy(options))
         self.observation = self._obs(signal)
         return self.observation
+
+    def state_dict(self):
+        if self.elapsed != 0 or self._boundary_reset[0] is None:
+            return None
+        return {
+            "episode_boundary": True,
+            "identity": (self.spec.name, self.spec.version, self.spec.horizon, self.schedule.fixed),
+            "seed": self._boundary_reset[0],
+            "options": deepcopy(self._boundary_reset[1]),
+            "observation": deepcopy(self.observation),
+        }
+
+    def load_state_dict(self, state):
+        identity = (self.spec.name, self.spec.version, self.spec.horizon, self.schedule.fixed)
+        if not state.get("episode_boundary") or state["identity"] != identity:
+            raise ValueError("Incompatible physics episode-boundary checkpoint")
+        observation = self.reset(seed=state["seed"], options=state["options"])
+        if not all(
+            np.array_equal(observation[key], expected)
+            for key, expected in state["observation"].items()
+        ):
+            raise ValueError("Physics reset did not reconstruct the checkpoint observation")
 
     def step(self, action):
         if not self.spec.action_space.contains(action):

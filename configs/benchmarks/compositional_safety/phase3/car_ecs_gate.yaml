@@ -1,0 +1,7 @@
+include: [car.yaml]
+name: ecs_car_safety_domain_gate
+algorithms:
+  - name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    kwargs: &ecs {batch_size: 32, warmup: 32, evidence_unit: episode}
+  - {name: robust_shield, kwargs: *ecs}

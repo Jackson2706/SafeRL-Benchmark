@@ -325,6 +325,15 @@ def _execute(cfg, algorithm_index, seed, run_dir, previous, stop_at, on_checkpoi
                     algorithm.on_environment_reset()
                 checkpoint.restore_rng(previous["rng"])
                 metadata["environment_state_restored"] = exact
+                snapshots = previous["runtime"]["environment"]
+                if (
+                    exact
+                    and snapshots
+                    and all(snapshot and snapshot.get("episode_boundary") for snapshot in snapshots)
+                ):
+                    metadata.update(
+                        environment_restart="episode_boundary", resume_step=runtime.step_count
+                    )
                 training_time = previous["training_time"]
                 latest = previous["latest"]
                 for filename in ("train_metrics.csv", "eval_metrics.csv", "episode_metrics.csv"):
