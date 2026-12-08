@@ -60,3 +60,19 @@ For the pinned upstream source (SHA-256
 With A off, the protocol creates an empty cost map, so every such mask has
 zero contact risk. This is a design prior shared by ECS-RL and its shields.
 The domain reads no map, RNG state, or evaluator snapshot. No probe is authorized.
+
+### Evidence sampling unit
+
+`evidence_unit=step` remains the default. `episode` takes the first eligible
+visit for each evidence key per episode, including a censored first outcome.
+Later outcomes for the same key do not get a second chance at inclusion.
+Episode deduplication addresses repeated observations of one layout. A
+separate protocol assumption is still needed to pool episodes for a key.
+
+A seeded synthetic check drew 32 independent hidden layouts per replicate and
+repeated each layout's outcome for 64 steps, a stress case for repeated
+corridor- or maze-style observations. With 4,096 replicates, `alpha=0.05`,
+the production half-alpha allocation, and capacity 128, observed interval
+miscoverage was 0/4,096 with episode sampling and 1,545/4,096 (37.72%) with
+step sampling. These are synthetic results. This check does not estimate
+miscoverage in the released corridor or maze.
