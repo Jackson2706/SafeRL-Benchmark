@@ -35,3 +35,7 @@ Phase II source and checkpoint provenance are in the [source manifest](reference
 P3O uses the pessimistic clipped cost term by default (`clip_cost_surrogate=true`).
 `reward_update_before_cost_estimate=false` preserves the benchmark warm-start
 convention. [P3O, Eqs. 5–7](https://www.ijcai.org/proceedings/2022/0520.pdf)
+
+FOCOPS and categorical FOCOPS default to `normalize_lagrangian=false` and
+`consistent_kl_direction=true`. The reverse settings recover the earlier
+normalized advantage and asymmetric KL stop. [FOCOPS, §3.3 and Appendix F](https://arxiv.org/html/2002.06506)

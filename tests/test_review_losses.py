@@ -28,3 +28,42 @@ def test_p3o_cost_clipping_and_initial_reward_update(clip_cost, early_reward):
         learner.policy_loss(None, ratio, reward, cost, 2.0, None),
         reward_loss + penalty,
     )
+
+
+@pytest.mark.parametrize("categorical", [False, True])
+@pytest.mark.parametrize("normalize", [False, True])
+def test_focops_lagrangian_advantage(categorical, normalize):
+    from types import SimpleNamespace
+
+    from saferl.algorithms.on_policy.first_order import CategoricalFOCOPS, FOCOPS, FOCOPSConfig
+
+    learner = CategoricalFOCOPS() if categorical else FOCOPS()
+    learner.config = FOCOPSConfig(temperature=2, normalize_lagrangian=normalize)
+    learner.multiplier = SimpleNamespace(value=2)
+    policy = (
+        torch.distributions.Categorical(logits=torch.zeros((2, 2)))
+        if categorical
+        else torch.distributions.Normal(torch.zeros((2, 1)), torch.ones((2, 1)))
+    )
+    result = learner.policy_loss(
+        policy,
+        torch.tensor([1.0, 0.5]),
+        torch.tensor([4.0, 5.0]),
+        torch.tensor([1.0, 1.0]),
+        policy,
+        torch.arange(2),
+    )
+    torch.testing.assert_close(result, torch.tensor([-1.0, -0.75]) / (3 if normalize else 1))
+
+
+@pytest.mark.parametrize("consistent", [False, True])
+def test_focops_epoch_stop_matches_new_to_old_kl(consistent):
+    from saferl.algorithms.on_policy.first_order import FOCOPS, FOCOPSConfig
+
+    learner = FOCOPS()
+    learner.config = FOCOPSConfig(target_kl=0.5, consistent_kl_direction=consistent)
+    learner.encoder = lambda observation: observation
+    learner.distribution = lambda _: torch.distributions.Normal(torch.zeros(1), torch.full((1,), 2))
+    old = torch.distributions.Normal(torch.zeros(1), torch.ones(1))
+    # KL(new||old) = 1.5 - log(2) > 0.5, KL(old||new) = log(2) - 0.375 < 0.5.
+    assert learner.stop_policy_update(None, old) is consistent

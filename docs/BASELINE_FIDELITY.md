@@ -29,3 +29,14 @@ Official MIT upstream pinned to `19df27ff7c88db4ba9321a8900bdd219e74c2d4d`. Insp
 actor update. `reward_update_before_cost_estimate` defaults to `false`
 and preserves the initial zero actor loss. Setting it to `true` enables
 reward-only updates before the first complete episode. [P3O paper](https://www.ijcai.org/proceedings/2022/0520.pdf)
+
+### FOCOPS advantage and KL direction
+
+Both action-space variants default to `normalize_lagrangian=false` and
+`consistent_kl_direction=true`. This uses the original unnormalized advantage
+and KL(new‖old) for both masking and epoch stopping. To reproduce the previous
+objective and stop rule, set `normalize_lagrangian=true` and
+`consistent_kl_direction=false`. OmniSafe uses these legacy conventions.
+[FOCOPS paper, §3.3](https://arxiv.org/html/2002.06506)
+· [Author implementation](https://github.com/ymzhang01/focops/blob/main/focops_main.py)
+· [OmniSafe](https://github.com/PKU-Alignment/omnisafe/blob/main/omnisafe/algorithms/on_policy/first_order/focops.py)

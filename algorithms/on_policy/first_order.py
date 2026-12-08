@@ -64,6 +64,8 @@ class FOCOPSConfig(PPOConfig):
     temperature: float = 1.5
     kl_mask: float = 0.02
     target_kl: float = 0.02
+    normalize_lagrangian: bool = False
+    consistent_kl_direction: bool = True
 
 
 class FOCOPS(PPOLagrangian):
@@ -90,7 +92,9 @@ class FOCOPS(PPOLagrangian):
         old = self.old_batch(context, indices)
         divergence = self.policy_kl(distribution, old)
         penalty = self.multiplier.value
-        advantage = (reward_advantage - penalty * cost_advantage) / (1 + penalty)
+        advantage = reward_advantage - penalty * cost_advantage
+        if self.config.normalize_lagrangian:
+            advantage = advantage / (1 + penalty)
         return (divergence - ratio * advantage / self.config.temperature) * (
             divergence.detach() <= self.config.kl_mask
         )
@@ -106,7 +110,10 @@ class FOCOPS(PPOLagrangian):
     @torch.no_grad()
     def stop_policy_update(self, observations, context):
         current = self.distribution(self.encoder(observations))
-        return bool(self.policy_kl(context, current).mean() > self.config.target_kl)
+        left, right = (
+            (current, context) if self.config.consistent_kl_direction else (context, current)
+        )
+        return bool(self.policy_kl(left, right).mean() > self.config.target_kl)
 
 
 class CategoricalFOCOPS(FOCOPS):
