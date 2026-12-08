@@ -52,3 +52,12 @@ checkpoints on separate ID and ABC test scenarios.
 Run the DarkRoom-specific checks with
 `ECS_DARKROOM_SOURCE=/path/to/pinned/darkroom.py python -m pytest -q tests/test_darkroom_baselines.py`.
 Set `ECS_TEST_DEVICE=cuda:0` to exercise the same integration tests on CUDA.
+
+### Runtime Composition on Point and Car
+
+Opt-in `composition_feedback` declares goal-met and positive-cost contact as
+public training feedback. Policy observations and simulator termination are
+unchanged. The extended Q-functions still require a validated goal index and
+termination rule. In Goal1 a goal event can update the goal and continue the
+episode. The GridWorld STOP and static goal indices do not directly specify
+that task. All six cells remain gated pending a validated extended objective.
