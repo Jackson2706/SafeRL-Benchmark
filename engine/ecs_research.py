@@ -282,6 +282,17 @@ def _track(job, root, mode):
     return tracked
 
 
+def _latest_episode_boundary(folder):
+    candidates = sorted(
+        folder.glob("step-*.pt"), key=lambda path: int(path.stem.split("-")[-1]), reverse=True
+    )
+    for candidate in candidates:
+        snapshots = checkpoint.load(candidate)["runtime"]["environment"]
+        if snapshots and all(item and item.get("episode_boundary") for item in snapshots):
+            return candidate
+    return None
+
+
 def execute(root, key, job):
     from saferl.engine.wandb_reporting import (
         EVAL_NAMES,
@@ -319,8 +330,18 @@ def execute(root, key, job):
                 if not latest.is_file():
                     raise ValueError("Interrupted before saving a compatible checkpoint")
                 if any(item is None for item in checkpoint.load(latest)["runtime"]["environment"]):
-                    raise ValueError(
-                        "Exact simulator restoration unavailable for this interrupted run"
+                    boundary = (
+                        _latest_episode_boundary(latest.parent)
+                        if job["environment"] in {"point", "car", "halfcheetah"}
+                        else None
+                    )
+                    if boundary is None:
+                        raise ValueError("No saved episode-boundary checkpoint for exact recovery")
+                    latest = boundary
+                    save(
+                        restart_mode="episode_boundary",
+                        restart_checkpoint=str(boundary),
+                        steps=int(boundary.stem.split("-")[-1]),
                     )
             mode = "online" if (root / "wandb_preflight.json").is_file() else "offline"
             try:

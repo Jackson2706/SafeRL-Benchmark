@@ -47,3 +47,34 @@ checkpoints on separate ID and ABC test scenarios.
 Run the DarkRoom-specific checks with
 `ECS_DARKROOM_SOURCE=/path/to/pinned/darkroom.py python -m pytest -q tests/test_darkroom_baselines.py`.
 Set `ECS_TEST_DEVICE=cuda:0` to exercise the same integration tests on CUDA.
+
+### Physics ECS-RL gate
+
+Point and Car use four public hazard-lidar maximum bins (0.1, 0.4, 0.7)
+crossed with a threshold at 1 for the norm of the first three public
+sensor coordinates. HalfCheetah uses the magnitude of observed root-x
+velocity (1, 2, 3 m/s) crossed with the same public-vector norm threshold.
+The result is eight regions. Sensor masking remains active. Regionwise risk
+homogeneity is a hypothesis and the partition does not identify a Markov state.
+
+With the existing alpha/2 allocation, capacities are 384 for Point and
+Car and 896 for HalfCheetah. At 100, 1,000, and 10,000 independent
+episodes observed per key the radii are 0.313, 0.110, 0.038 for Point/Car,
+and 0.319, 0.112, 0.039 for HalfCheetah. One million decisions does not
+provide uniform key coverage. The held-out public-observation audit found
+no paired sub-bins for Point or HalfCheetah in 14 eight-step episodes per
+split. Car had 2 paired ID and 9 paired OOD keys with observed spread zero,
+with at most two samples in the smaller sub-bin. These are sparse estimates
+and do not establish risk homogeneity.
+
+The only structural zero-cost prior is the adapter's abort, which skips
+physics. The motion candidates lack a certified starting action. Both
+ECS-RL and the matched shield therefore fail the scientific gate by
+aborting before collecting motion evidence, even when the optimizer updates
+on abort transitions. No runs are enrolled on the basis of this contract.
+
+Physics checkpoints saved at a deterministic reset boundary can reconstruct
+that reset and validate its observation. When an interrupted job cannot restore
+its latest mid-episode snapshot, the scheduler searches saved checkpoints for
+the most recent saved episode boundary and records the restart in metadata.
+Older runs without a saved boundary remain unrestorable under this policy.
