@@ -92,3 +92,13 @@ unchanged. The extended Q-functions still require a validated goal index and
 termination rule. In Goal1 a goal event can update the goal and continue the
 episode. The GridWorld STOP and static goal indices do not directly specify
 that task. All six cells remain gated pending a validated extended objective.
+
+### Native continuous ActSafe
+
+The preflight checks the pinned upstream revision, backend dependencies,
+continuous Box actions, and the three-dimensional public image observation
+required by the official constructor. Current Point, Car, and HalfCheetah
+configurations use public flat observations. The benchmark environment also
+lacks the required official-agent counted bridge and an isolated inference
+state adapter. These three cells remain gated. Their eventual image-based
+continuous track must be reported separately from the finite-action track.
