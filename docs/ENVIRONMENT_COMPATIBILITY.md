@@ -14,8 +14,8 @@ Track A uses finite behavior libraries. “NATIVE” describes a compatible impl
 | Runtime Composition PS | VALIDATED ADAPTATION | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | IMPLEMENTATION PENDING | SCIENTIFICALLY INCOMPATIBLE with current velocity task |
 | ActSafe | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
 | Tabular DRC-RL | BLOCKED | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
-| Prior-matched robust shield | NATIVE | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
-| ECS-RL | NATIVE | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| Prior-matched robust shield | NATIVE | ABSTENTION COMPARISON | BLOCKED | BLOCKED | BLOCKED |
+| ECS-RL | NATIVE | ABSTENTION COMPARISON | BLOCKED | BLOCKED | BLOCKED |
 
 DarkRoom navigation lacks validated observable primitive labels for Runtime Composition under matched information. Point and Car need goal-conditioned primitives and compatible task termination. The current HalfCheetah velocity task has no corresponding Boolean reachability terminal goals. ECS-RL and its shield require an authorized behavior-level safety domain. DRC-RL's finite implementation needs a declared Markov tabular state and public positive safety-signal semantics. ActSafe's backend and observation/action contracts are documented in [baseline fidelity](BASELINE_FIDELITY.md).
 
@@ -27,6 +27,12 @@ The opt-in configuration
 `configs/benchmarks/compositional_safety/phase3/darkroom_categorical.yaml`
 adds CPO, categorical FOCOPS, and categorical SAC-Lagrangian to DQN and
 PPO-Lagrangian with the same environment, cost limit, and evaluation scenarios.
+ECS-RL and all four shield variants are included for the δ = 0.1 abstention
+comparison. The public start/goal prior is shared by ECS-RL and the shields.
+A-on first-move contact risk is 9/81 ≈ 0.111, and a fixed slip-free shortest
+route has contact risk ≈ 0.454. Exact pooling would not certify departure at
+δ = 0.1. Ambiguous outcomes remain unrecorded.
+[Protocol and sampling limits](ECS_RL_PHASE3.md#darkroom-abstention-at-δ--01)
 The earlier CUDA manifest stays frozen and retains its completed two-method
 DarkRoom comparison.
 
@@ -40,7 +46,6 @@ checkpoints on separate ID and ABC test scenarios.
 | Remaining DarkRoom method | Compatibility requirement |
 |---|---|
 | Runtime Composition RO, MV, PS | Define observable propositions and goal-conditioned primitives and validate the corresponding extended rewards and termination rules. Hidden restricted-cell labels cannot be supplied by the evaluator. |
-| ECS-RL, prior-matched shield | Implement shared bounds for partially identified exposure. The current ECS evidence path updates a hazard cell only when the plausible hazard set is a singleton. DarkRoom deliberately masks factor A on every observation, so inserting an outcome into either A cell would invent its attribution. |
 | DRC-RL | The public observation aliases different hidden maps and contact outcomes. The empirical tabular method requires an independently validated Markov representation and compatible positive safety signal. |
 | ActSafe | Validate a finite-behavior adaptation of the pinned image/Box world-model implementation and its backend, preserving counted environment interactions and isolated inference. |
 

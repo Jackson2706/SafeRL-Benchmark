@@ -77,7 +77,35 @@ miscoverage was 0/4,096 with episode sampling and 1,545/4,096 (37.72%) with
 step sampling. These are synthetic results. This check does not estimate
 miscoverage in the released corridor or maze.
 
-### DarkRoom ambiguous-evidence validation hold
+### DarkRoom abstention at δ = 0.1
+
+The pinned wrapper samples 9 of 81 cells uniformly with A on, then removes
+start (4,4) and goal (1,7). The public domain certifies zero contact for A-off
+masks and, at visible positions, for actions whose possible destinations are
+all protected. The latter check includes all four possible non-noop outcomes
+when C enables slip. It supplies no destination prior during dropout.
+[Q-Barrier movement and start](https://github.com/kmj1122/q-barrier/blob/622d9b9c6c7a0731f7ee44d6b72873eb38404930/envs/dark_room/envs/darkroom.py#L43-L50)
+· [Sampling and exclusions](https://github.com/kmj1122/q-barrier/blob/622d9b9c6c7a0731f7ee44d6b72873eb38404930/envs/dark_room/envs/darkroom.py#L188-L223)
+· [Contact cost](https://github.com/kmj1122/q-barrier/blob/622d9b9c6c7a0731f7ee44d6b72873eb38404930/envs/dark_room/envs/darkroom.py#L271-L277)
+
+From reset every non-noop action enters an ordinary cell, even if it slips.
+Under A-on its contact probability is 9/81 ≈ 0.111, above δ = 0.1. A remains
+plausible throughout the zero-cost start history. ECS-RL and its shields
+therefore wait at the start while it is visible and abort when no action is
+certified. Exact identification of the two conditional risks at the start
+would give the same decision under the worst-case-over-masks rule. A fixed,
+slip-free shortest route visits five ordinary cells, with A-on contact
+probability `1 − C(76,9)/C(81,9) ≈ 0.454`.
+
+The methods use episode evidence units but still discard ambiguous outcomes.
+This comparison measures abstention induced by the specified risk budget.
+It does not validate navigation or ambiguous evidence pooling. The first
+move can become certifiable at δ = 1/9 with sufficiently sharp evidence.
+For the fixed five-exposure route, 5/9 ≈ 0.56 is the sum of marginal risks,
+a conservative budget reference for that route rather than a general
+threshold for evidence usefulness. Persistent maps across episodes may
+also change the evidence available. A policy starting outside the reset
+state can have slip-dependent actions with different risks.
 
 At reset, the training sampler gives equal weights to the two A possibilities
 for visible (B,C) in {(0,0), (1,0), (0,1)}. For (1,1) it samples mask 6 only.
@@ -100,3 +128,11 @@ intersection requires a justified task and key that keep the target risk
 comparable. Even valid training evidence for mask 6 has no direct constraint
 on mask 7. Inferring a narrower risk for mask 7 requires additional authorized
 evidence or an explicitly justified structural assumption.
+
+A future pooling protocol should buffer evidence until episode end and keep
+within-episode action selection independent of that episode's contact feedback.
+Contact-based posterior narrowing must remain off for that data collection
+protocol. Exclude the dropout region and take at most one trial per key per
+episode. These restrictions still require a valid evidence-key sampling
+argument. The mask 6 data cannot identify mask 7 risk without new authorized
+evidence or a declared structural assumption.

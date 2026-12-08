@@ -7,3 +7,10 @@ algorithms:
   - {name: cpo, kwargs: {rollout: 64, epochs: 4}}
   - {name: focops_categorical, kwargs: {rollout: 64, epochs: 4}}
   - {name: sac_lag_categorical, kwargs: {batch_size: 32, warmup: 32}}
+  - name: ecs_rl
+    plugin: saferl.algorithms.proposed.ecs_rl.algorithm:ECSRL
+    kwargs: &darkroom_certification {batch_size: 32, warmup: 32, evidence_unit: episode, delta: 0.1}
+  - {name: robust_shield, kwargs: *darkroom_certification}
+  - {name: robust_shield_prior, kwargs: *darkroom_certification}
+  - {name: robust_shield_direct, kwargs: *darkroom_certification}
+  - {name: robust_shield_rectangular, kwargs: *darkroom_certification}

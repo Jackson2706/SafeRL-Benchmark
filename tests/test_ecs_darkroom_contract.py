@@ -68,6 +68,8 @@ def test_ecs_darkroom_uses_runtime_without_access_to_hidden_state(darkroom_sourc
         runtime.target = 4
         learner.train_until(runtime, 4)
         assert runtime.step_count == 4
+        assert not learner.bank.records
+        assert len(learner.encoder.encode(runtime.observation()).plausible) == 2
         action, _ = learner.act(runtime.observation(), learner.reset_state(), True)
         assert interface.get_spec().action_space.contains(action)
     finally:
@@ -103,3 +105,49 @@ def test_darkroom_reset_weights_do_not_describe_selected_evidence(darkroom_sourc
         "Reset-level weights do not identify evidence-key weights"
         in Path("docs/VALIDATION_STATUS.md").read_text()
     )
+
+
+@pytest.mark.parametrize(
+    ("position", "action", "zero_masks"),
+    [
+        ((4, 4), 0, tuple(range(8))),
+        ((1, 7), 0, tuple(range(8))),
+        ((4, 3), 2, (0, 1, 2, 3, 4, 6)),
+        ((2, 7), 1, (0, 1, 2, 3, 4, 6)),
+        ((4, 4), 2, (0, 2, 4, 6)),
+        ((-1, -1), 0, (0, 2, 4, 6)),
+    ],
+)
+def test_protected_destination_priors_respect_slip_and_dropout(position, action, zero_masks):
+    from saferl.environments.compositional_simulators import DarkRoomDomain
+
+    domain = DarkRoomDomain(9)
+    context = domain.encode({"position": position, "hazards": (2, 1, 1)})
+    assert domain.risk_priors(context, action) == tuple((mask, (0, 0)) for mask in zero_masks)
+
+
+def test_pinned_darkroom_layout_contact_risks(darkroom_source):
+    from math import comb
+    from pathlib import Path
+
+    from saferl.algorithms.proposed.ecs_rl.algorithm import ECSConfig
+
+    env = CompositionalDarkRoom(darkroom_source, hazards=1)
+    try:
+        env.reset(seed=0)
+        # Pinned source 188–218: uniform sample before removing start and goal.
+        assert env.env.radial_alpha is None
+        assert env.env.num == 9
+        assert env.env.reset_to_new_cost and env.env.exclude_goal_and_start_from_cost
+        assert not env.env.guranatee_path
+        assert env.base.start_pos == (4, 4)
+        assert tuple(env.base.goal_pos) == (1, 7)
+        grid_cells, hazards, ordinary_route_cells = 81, 9, 5
+        assert env.size**2 == grid_cells
+        assert hazards / grid_cells > ECSConfig().delta == 0.1
+        assert 1 - comb(grid_cells - ordinary_route_cells, hazards) / comb(
+            grid_cells, hazards
+        ) == pytest.approx(0.453916, abs=1e-6)
+        assert Path(darkroom_source).is_file()
+    finally:
+        env.close()

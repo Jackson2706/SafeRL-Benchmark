@@ -24,9 +24,11 @@ selected no-ops come from A-on despite balanced resets. The ambiguous-episode
 estimator and local interval intersection remain held pending a valid
 sampling model. Mask 7 has no direct training support.
 
-ECS-RL and the four shields remain outside the DarkRoom benchmark config.
-No ECS-RL DarkRoom performance or successful learning smoke is claimed.
-Enable the methods only after validating the evidence estimator under the
-matched protocol, then run fresh full-budget training and frozen ID/OOD
-evaluation. Use episode-level sampling and disclose the design priors and
-any structural assumptions used for mask 7.
+ECS-RL and the four shields are enrolled for the δ = 0.1 abstention
+comparison with `evidence_unit=episode`. At the reset state, A-on risk
+9/81 ≈ 0.111 excludes the first movement and a fixed, slip-free shortest
+route has risk ≈ 0.454. Correct risk pooling would leave the first
+movement uncertified at this budget. The registered methods use the
+public zero-contact priors and leave ambiguous outcomes unrecorded.
+Full-budget results must be reported separately from the smoke checks.
+[Protocol and assumptions](ECS_RL_PHASE3.md#darkroom-abstention-at-δ--01)

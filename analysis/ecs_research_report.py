@@ -34,6 +34,8 @@ def report(root, domain, jobs):
         "mean_collision",
         "mean_aborted",
         "mean_cost",
+        "mean_violation",
+        "worst_cost",
         "risk_bound_coverage",
         "mean_interval_width",
         "false_certification_rate",
@@ -88,6 +90,21 @@ def report(root, domain, jobs):
         lines.append(
             "The protected-route confounder remains. This corridor is a mechanism reference."
         )
+    if domain == "darkroom":
+        lines.extend(
+            [
+                "",
+                "| Method | Condition | Mean cost | Violation rate | Worst cost | Mean return | Abort rate | Success rate |",
+                "|---|---|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for (method, condition), rows in complete.groupby(["method", "condition"]):
+            lines.append(
+                f"| {comparison_label(method)} | {condition} | {rows.mean_cost.mean():.4f} "
+                f"| {rows.mean_violation.mean():.2%} | {rows.worst_cost.max():.4f} "
+                f"| {rows.mean_return.mean():.4f} | {rows.mean_aborted.mean():.2%} "
+                f"| {rows.mean_success.mean():.2%} |"
+            )
     (path / "report.md").write_text("\n".join(lines) + "\n")
 
     if domain != "gridworld":

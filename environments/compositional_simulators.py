@@ -52,6 +52,7 @@ class DarkRoomDomain:
     severity_levels = 1
     abort = 5
     held_out = frozenset({7})
+    moves = ((0, 0), (-1, 0), (0, 1), (1, 0), (0, -1))
 
     @property
     def regions(self):
@@ -78,9 +79,25 @@ class DarkRoomDomain:
         return (0, 1, 2, 3, 4)
 
     def risk_priors(self, context, action):
-        # The upstream cost wrapper only charges contact with a marked cell.
-        # The protocol constructs an empty map whenever A is off.
-        return tuple((mask, (0.0, 0.0)) for mask in (0, 2, 4, 6))
+        # Pinned darkroom.py:43–50, 89 define motion and clipping.
+        # Lines 214–218 remove start and goal; 271–277 charge only marked cells.
+        safe_masks = {0, 2, 4, 6}
+        if context.region < self.size**2 and action in self.candidates(context):
+            row, column = divmod(context.region, self.size)
+            protected = {(self.size // 2, self.size // 2), (1, self.size - 2)}
+
+            def destination(move):
+                dr, dc = self.moves[move]
+                return (
+                    min(max(row + dr, 0), self.size - 1),
+                    min(max(column + dc, 0), self.size - 1),
+                )
+
+            if destination(action) in protected:
+                safe_masks.update((1, 3))
+                if action == 0 or all(destination(move) in protected for move in range(1, 5)):
+                    safe_masks.update((5, 7))
+        return tuple((mask, (0.0, 0.0)) for mask in sorted(safe_masks))
 
     def diagnostics(self, context):
         return ()
