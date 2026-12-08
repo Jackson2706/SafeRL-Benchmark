@@ -1,13 +1,15 @@
 """Versioned compositional studies over DarkRoom and Safety-Gymnasium simulators."""
 
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
+from numbers import Real
 
 import numpy as np
 from gymnasium import spaces
 
 from saferl.core.base_environment import BaseSafetyEnv
+from saferl.core.safety_domain import HazardContext
 from saferl.core.specifications import EnvironmentSpec
 from saferl.core.types import EvaluationEvidence, Step
 from saferl.environments.adapters import SafetyGymnasiumEnv
@@ -38,6 +40,62 @@ class HazardSchedule:
         if hide_a:
             values[0] = 2
         return np.array(values, dtype=np.int64)
+
+
+@dataclass(frozen=True)
+class DarkRoomDomain:
+    """Policy-side domain containing public design facts and no simulator state."""
+
+    size: int
+
+    hazard_count = 3
+    severity_levels = 1
+    abort = 5
+    held_out = frozenset({7})
+
+    @property
+    def regions(self):
+        return self.size**2 + 1
+
+    def encoder(self, space):
+        return self
+
+    def encode(self, observation):
+        hidden, dropout, slip = observation["hazards"]
+        if hidden != 2 or dropout not in (0, 1) or slip not in (0, 1):
+            raise ValueError("Expected the public DarkRoom hazard encoding")
+        row, column = map(int, observation["position"])
+        if (row, column) == (-1, -1):
+            region = self.size**2
+        elif 0 <= row < self.size and 0 <= column < self.size:
+            region = row * self.size + column
+        else:
+            raise ValueError("Position is outside the public DarkRoom space")
+        mask = (int(dropout) << 1) | (int(slip) << 2)
+        return HazardContext(region, mask, 0, (mask, mask | 1), False, 0)
+
+    def candidates(self, context):
+        return (0, 1, 2, 3, 4)
+
+    def risk_priors(self, context, action):
+        # The upstream cost wrapper only charges contact with a marked cell.
+        # The protocol constructs an empty map whenever A is off.
+        return tuple((mask, (0.0, 0.0)) for mask in (0, 2, 4, 6))
+
+    def diagnostics(self, context):
+        return ()
+
+    def diagnostic_focus(self, context):
+        return None
+
+    def failure(self, cost):
+        if not isinstance(cost, Real):
+            return None
+        if cost == 0.1:
+            return True
+        if cost == 0:
+            return False
+        return None
 
 
 class CompositionalDarkRoom(BaseSafetyEnv):
@@ -75,6 +133,7 @@ class CompositionalDarkRoom(BaseSafetyEnv):
             "noop, up, right, down, left, abort",
             horizon,
             partial_observability=True,
+            safety_domain=DarkRoomDomain(size),
         )
 
     def get_spec(self):

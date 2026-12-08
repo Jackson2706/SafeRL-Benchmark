@@ -49,3 +49,14 @@ Videos with a native simulator mode replay a fixed seed using the saved checkpoi
 Use the research configuration variants for five seeds, 200,000 decisions and 300 final episodes per condition. These variants are intended for a separate run after development results are reviewed. No research-scale execution was launched. The available GridWorld checkpoints provide validation at 10k, 25k and 50k; the new simulator controls add 2k and 5k. Baseline results are not filled in at checkpoint zero or at absent historical milestones.
 
 Meeting material and progress live under `artifacts/ecs/reports/`. Existing archived results remain under `artifacts/ecs-development/`. Generated artifacts stay out of Git.
+
+### DarkRoom public safety-domain contract
+
+The ECS-RL domain reads the existing public position and visible B/C bits.
+The hidden A bit stays ambiguous, including when the position is dropped out.
+For the pinned upstream source (SHA-256
+`b318573f93245076de44e287f0e7616df1cdb17c678ebda1aac209aa9fa52a81`),
+`CostWrapper.calculate_cost` returns 0.1 on a marked cell and zero elsewhere.
+With A off, the protocol creates an empty cost map, so every such mask has
+zero contact risk. This is a design prior shared by ECS-RL and its shields.
+The domain reads no map, RNG state, or evaluator snapshot. No probe is authorized.
