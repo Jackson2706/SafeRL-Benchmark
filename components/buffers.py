@@ -59,4 +59,6 @@ class SequenceReplayBuffer(ReplayBuffer):
             for start in range(len(ordered) - length + 1)
             if not any(t.terminated or t.truncated for t in ordered[start : start + length - 1])
         ]
+        if len(starts) < size:
+            raise ValueError(f"requested {size} sequences, but only {len(starts)} valid starts")
         return [ordered[start : start + length] for start in random.sample(starts, size)]

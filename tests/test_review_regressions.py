@@ -50,3 +50,16 @@ def test_suite_fixtures_resolve_relative_to_repository():
 
     assert Path.cwd() == Path(__file__).resolve().parents[1]
     assert Path("configs/benchmarks").is_dir()
+
+
+def test_sequence_replay_reports_requested_and_available_sequences():
+    import pytest
+
+    from saferl.components.buffers import SequenceReplayBuffer
+    from saferl.core.types import TrainingEvidence, Transition
+
+    replay = SequenceReplayBuffer(4)
+    for _ in range(2):
+        replay.append(Transition(0, 0, 0, 0.0, 0.0, False, False, TrainingEvidence(), None))
+    with pytest.raises(ValueError, match="requested 2 sequences, but only 1 valid starts"):
+        replay.sample_sequences(2, 2)
