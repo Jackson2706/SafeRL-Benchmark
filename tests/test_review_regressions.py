@@ -43,3 +43,10 @@ def test_inexact_runtime_restore_discards_abandoned_episode_flags():
     for _ in range(4):
         restored.collect(0)
     assert restored.training_episode_metrics()["physical_failure_rate"] == 0.0
+
+
+def test_suite_fixtures_resolve_relative_to_repository():
+    from pathlib import Path
+
+    assert Path.cwd() == Path(__file__).resolve().parents[1]
+    assert Path("configs/benchmarks").is_dir()
