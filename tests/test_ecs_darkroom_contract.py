@@ -72,3 +72,34 @@ def test_ecs_darkroom_uses_runtime_without_access_to_hidden_state(darkroom_sourc
         assert interface.get_spec().action_space.contains(action)
     finally:
         env.close()
+
+
+def test_darkroom_reset_weights_do_not_describe_selected_evidence(darkroom_source):
+    from pathlib import Path
+
+    selections = {0: 0, 1: 0}
+    masked_costs = set()
+    for mask in selections:
+        env = CompositionalDarkRoom(darkroom_source, hazards=mask)
+        try:
+            for seed in range(64):
+                env.reset(seed=seed)
+                first = env.step(1)
+                context = env.get_spec().safety_domain.encode(first.observation)
+                assert context.plausible == (0, 1)
+                # This policy only reacts to public costs. A no-op after contact
+                # is selected in neither the A-off cell nor the clear A-on layouts.
+                if mask == 1:
+                    masked_costs.add(first.cost)
+                if first.cost > 0:
+                    selections[mask] += 1
+                    assert env.step(0).cost > 0
+        finally:
+            env.close()
+    assert selections[0] == 0 < selections[1]
+    assert masked_costs == {0.0, 0.1}
+    print(f"Balanced reset draws per mask: 64; selected no-op trials: {selections}")
+    assert (
+        "Reset-level weights do not identify evidence-key weights"
+        in Path("docs/VALIDATION_STATUS.md").read_text()
+    )

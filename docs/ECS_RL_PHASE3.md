@@ -76,3 +76,27 @@ the production half-alpha allocation, and capacity 128, observed interval
 miscoverage was 0/4,096 with episode sampling and 1,545/4,096 (37.72%) with
 step sampling. These are synthetic results. This check does not estimate
 miscoverage in the released corridor or maze.
+
+### DarkRoom ambiguous-evidence validation hold
+
+At reset, the training sampler gives equal weights to the two A possibilities
+for visible (B,C) in {(0,0), (1,0), (0,1)}. For (1,1) it samples mask 6 only.
+Masks 6 and 7 share those visible bits. Mask 6 is contact-free and mask 7
+can incur contact. Methods trained only on observed costs can therefore treat
+this context as contact-free and violate on mask 7. This split is intentional.
+
+Those weights are probabilities for reset draws. A trial is selected for an
+evidence key at a particular region and behavior, after a policy chooses how
+to get there and what to do. A policy that selects no-op after a contact has
+only A-on examples for that key in the paired fixture, even though the trial
+draws at reset are balanced. Using the reset weights as fixed LP coefficients
+for those records would give the wrong risk constraints. One trial per episode
+does not correct the selection effect.
+
+A fixed mask also does not establish that local trials have a common target
+risk. The pinned wrapper redraws layouts at reset and the dropout region
+aliases positions with different contact probabilities. Local interval
+intersection requires a justified task and key that keep the target risk
+comparable. Even valid training evidence for mask 6 has no direct constraint
+on mask 7. Inferring a narrower risk for mask 7 requires additional authorized
+evidence or an explicitly justified structural assumption.
