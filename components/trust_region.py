@@ -5,6 +5,17 @@ import math
 import torch
 
 
+def cost_surrogate_factor(mode, cost_gamma):
+    """Factor that puts a per-step mean cost-advantage surrogate in episode-cost units."""
+    if mode == "omnisafe":
+        return 1.0
+    if mode == "paper":
+        if not cost_gamma < 1:
+            raise ValueError("cost_surrogate_scale='paper' requires cost_gamma < 1")
+        return 1.0 / (1.0 - cost_gamma)
+    raise ValueError("cost_surrogate_scale must be 'paper' or 'omnisafe'")
+
+
 def conjugate_gradient(matrix_product, rhs, iterations, tolerance=1e-10):
     solution = torch.zeros_like(rhs)
     residual = rhs.clone()

@@ -52,12 +52,22 @@ actor, critic targets, and temperature objective retain their conventions.
 
 ### Episode cost scale
 
-CPO, PCPO and P3O compare a per-step mean cost-advantage surrogate with the
-episode-level excess `J_C − d` without the discounted occupancy factor
-`1 / (1 − gamma)` on the surrogate. This matches the scaling convention of
-OmniSafe's CPO update. Equivalently the unscaled surrogate would be compared
-with the discounted excess `(1 − gamma)(J_C − d)` in the paper's formulation.
-This review documents the discrepancy and retains the existing scaling.
+CPO, PCPO and P3O combine a per-step mean cost-advantage surrogate with the
+episode-level excess `J_C − d`. The `cost_surrogate_scale` option selects how
+the two are put on one scale.
+
+- `paper` (default): the discounted occupancy factor is applied. CPO and PCPO
+  multiply the cost surrogate by `1 / (1 − cost_gamma)`, which is the
+  linearized constraint `J_C + E[ratio · A_C] / (1 − gamma) ≤ d`. P3O uses the
+  excess `(1 − cost_gamma)(J_C − d)` of its Eq. 7. This requires
+  `cost_gamma < 1`.
+- `omnisafe`: the earlier convention compares the unscaled surrogate with
+  `J_C − d`, without the discounted occupancy factor. This matches OmniSafe's
+  CPO update.
+
+Runs recorded before this option existed have no `cost_surrogate_scale` field
+in their effective configuration. They used the `omnisafe` convention and are
+not comparable with `paper` runs.
 [CPO](https://proceedings.mlr.press/v70/achiam17a.html)
 · [PCPO](https://arxiv.org/abs/2010.03152)
 · [P3O, Eq. 7](https://www.ijcai.org/proceedings/2022/0520.pdf)

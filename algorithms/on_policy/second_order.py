@@ -9,7 +9,12 @@ from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
 from saferl.algorithms.on_policy.ppo import PPO, PPOConfig
 from saferl.components.networks import mlp, squashed_log_prob
-from saferl.components.trust_region import cpo_direction, conjugate_gradient, pcpo_direction
+from saferl.components.trust_region import (
+    conjugate_gradient,
+    cost_surrogate_factor,
+    cpo_direction,
+    pcpo_direction,
+)
 
 
 @dataclass
@@ -19,6 +24,9 @@ class TrustRegionConfig(PPOConfig):
     cg_iterations: int = 10
     line_search_steps: int = 12
     backtrack: float = 0.8
+    # "paper": predicted cost change = E[ratio * A_C] / (1 - cost_gamma), in the units of J_C - d
+    # (CPO, Achiam et al. 2017, Eq. 10; PCPO). "omnisafe": unscaled per-step mean (earlier convention).
+    cost_surrogate_scale: str = "paper"
 
 
 def flat_grad(value, parameters, create_graph=False):
@@ -42,6 +50,7 @@ class CPO(PPO):
             or not 0 < cfg.backtrack < 1
         ):
             raise ValueError("Invalid trust-region hyperparameters")
+        self.cost_scale = cost_surrogate_factor(cfg.cost_surrogate_scale, cfg.cost_gamma)
         self.value_encoder = self.module(
             "value_encoder", mlp(self.observations.size, cfg.hidden[-1], cfg.hidden[:-1])
         )
@@ -65,7 +74,11 @@ class CPO(PPO):
             divergence = kl_divergence(old_distribution, distribution).sum(-1).mean()
             log_prob = squashed_log_prob(distribution, latent)
         ratio = (log_prob - old_log_prob).exp()
-        return ((ratio * reward).mean(), ((ratio - 1) * cost).mean(), divergence)
+        return (
+            (ratio * reward).mean(),
+            self.cost_scale * ((ratio - 1) * cost).mean(),
+            divergence,
+        )
 
     def _policy_update(self, runtime, observations, rollout, reward, cost, excess):
         cfg = self.config

@@ -6,6 +6,7 @@ from gymnasium import spaces
 from torch.distributions import Categorical, Normal, kl_divergence
 
 from saferl.algorithms.on_policy.ppo import PPO, PPOConfig, PPOLagrangian
+from saferl.components.trust_region import cost_surrogate_factor
 from saferl.core.capabilities import Capabilities
 
 
@@ -14,6 +15,8 @@ class P3OConfig(PPOConfig):
     kappa: float = 10.0
     clip_cost_surrogate: bool = True
     reward_update_before_cost_estimate: bool = False
+    # "paper": excess term (1 - cost_gamma)(J_C - d) as in P3O Eq. 7; "omnisafe": unscaled J_C - d.
+    cost_surrogate_scale: str = "paper"
 
 
 class P3O(PPO):
@@ -23,6 +26,9 @@ class P3O(PPO):
     def build_multiplier(self):
         if self.config.kappa <= 0:
             raise ValueError("P3O kappa must be positive")
+        self.excess_scale = 1.0 / cost_surrogate_factor(
+            self.config.cost_surrogate_scale, self.config.cost_gamma
+        )
         self.episode_cost_estimate = None
         return None
 
@@ -30,11 +36,9 @@ class P3O(PPO):
         costs = [t.episode_cost for t in transitions if t.episode_cost is not None]
         if costs:
             self.episode_cost_estimate = float(np.mean(costs))
-        return (
-            None
-            if self.episode_cost_estimate is None
-            else self.episode_cost_estimate - self.config.cost_limit
-        )
+        if self.episode_cost_estimate is None:
+            return None
+        return self.excess_scale * (self.episode_cost_estimate - self.config.cost_limit)
 
     def policy_loss(self, distribution, ratio, reward_advantage, cost_advantage, context, indices):
         reward_loss = super().policy_loss(
